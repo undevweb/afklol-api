@@ -1,0 +1,13 @@
+packages:
+  - "."
+
+# bcrypt a besoin de compiler ses bindings natifs. Les autres sont des deps de
+# tooling (eslint/jest/postinstall divers), build autorise pour eviter le
+# prompt interactif de pnpm a chaque install (aucune ne presente de risque
+# connu).
+allowBuilds:
+  bcrypt: true
+  "@parcel/watcher": true
+  unrs-resolver: true
+  "@scarf/scarf": true
+  protobufjs: true

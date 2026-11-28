@@ -1,0 +1,2 @@
+# Formatage de masse (Prettier) : a ignorer dans git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+afae14e9917719ea1efcf225672d7818a9a4453a

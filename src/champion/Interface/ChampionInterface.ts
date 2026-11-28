@@ -1,0 +1,23 @@
+import { ChampionInfoInterface } from './ChampionInfoInterface';
+import { SkinInterface } from './SkinInterface';
+import { SpellInterface } from './SpellInterface';
+
+export interface ChampionInterface {
+  id?: string;
+  /** Identifiant Riot du champion (clé de Data Dragon), utilisé dans les adresses du front. */
+  key?: number;
+  name?: string;
+  title?: string;
+  avatar?: string;
+  priceRP?: number | null;
+  pricePI?: number | null;
+  blurb?: string;
+  lore?: string;
+  lanes?: string[];
+  allyTips?: string[];
+  enemyTips?: string[];
+  free?: boolean;
+  info?: ChampionInfoInterface;
+  skins?: SkinInterface[];
+  spells?: SpellInterface[];
+}

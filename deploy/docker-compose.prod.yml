@@ -1,0 +1,25 @@
+# Modele : le vrai fichier est genere sur le VPS par infra/scripts/bootstrap-app.sh
+# (<app> api <domaine>). Remplacer "afklol" par le nom de l'app (nom du repo, minuscules).
+name: afklol-api-prod
+
+networks:
+  traefik-public:
+    external: true
+  postgres-prod-net:
+    external: true
+
+services:
+  api:
+    image: ghcr.io/undevweb/afklol-api:prod
+    restart: unless-stopped
+    env_file:
+      - .env
+    networks:
+      - traefik-public
+      - postgres-prod-net
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.afklol-api-prod.rule=Host(`${API_HOST}`)
+      - traefik.http.routers.afklol-api-prod.entrypoints=websecure
+      - traefik.http.routers.afklol-api-prod.tls.certresolver=letsencrypt
+      - traefik.http.services.afklol-api-prod.loadbalancer.server.port=3000

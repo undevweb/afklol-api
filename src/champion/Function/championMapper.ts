@@ -1,0 +1,58 @@
+import { SpellSlotEnum } from '../Enum/SpellSlotEnum';
+import { ChampionInterface } from '../Interface/ChampionInterface';
+import { SkinInterface } from '../Interface/SkinInterface';
+import { SpellInterface } from '../Interface/SpellInterface';
+import { RiotChampionData } from '../Service/RiotApiService';
+
+const AVATAR_URL = (version: string, id: string) =>
+  `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${id}.png`;
+const SKIN_URL = (id: string, num: number) =>
+  `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${id}_${num}.jpg`;
+const SPELL_IMAGE_URL = (version: string, file: string) =>
+  `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${file}`;
+const PASSIVE_IMAGE_URL = (version: string, file: string) =>
+  `https://ddragon.leagueoflegends.com/cdn/${version}/img/passive/${file}`;
+const SPELL_VIDEO_URL = (paddedKey: string, slot: string) =>
+  `https://d28xe8vt774jo5.cloudfront.net/champion-abilities/${paddedKey}/ability_${paddedKey}_${slot}1.webm`;
+
+const ACTIVE_SLOTS = [SpellSlotEnum.Q, SpellSlotEnum.W, SpellSlotEnum.E, SpellSlotEnum.R];
+
+/** Les champs d'un champion qui viennent de Data Dragon (les prix, lignes et rotation sont gérés à part). */
+export function championFromRiot(data: RiotChampionData, version: string): ChampionInterface {
+  return {
+    key: Number(data.key),
+    name: data.name,
+    title: data.title,
+    avatar: AVATAR_URL(version, data.id),
+    blurb: data.blurb,
+    lore: data.lore,
+    allyTips: data.allytips,
+    enemyTips: data.enemytips,
+  };
+}
+
+export function skinsFromRiot(data: RiotChampionData): SkinInterface[] {
+  return data.skins.map((skin) => ({ key: Number(skin.id), name: skin.name, splashart: SKIN_URL(data.id, skin.num) }));
+}
+
+export function spellsFromRiot(data: RiotChampionData, version: string): SpellInterface[] {
+  const paddedKey = data.key.padStart(4, '0');
+  const active = ACTIVE_SLOTS.map((slot, index) => ({
+    slot,
+    name: data.spells[index].name,
+    description: data.spells[index].description,
+    image: SPELL_IMAGE_URL(version, data.spells[index].image.full),
+    animation: SPELL_VIDEO_URL(paddedKey, slot),
+  }));
+
+  return [
+    {
+      slot: SpellSlotEnum.PASSIVE,
+      name: data.passive.name,
+      description: data.passive.description,
+      image: PASSIVE_IMAGE_URL(version, data.passive.image.full),
+      animation: SPELL_VIDEO_URL(paddedKey, 'P'),
+    },
+    ...active,
+  ];
+}
