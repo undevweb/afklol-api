@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from './logger/logger.module';
 import { DatabaseModule } from './database/database.module';
 import { ChampionModule } from './champion/champion.module';
+import { CompositionModule } from './composition/composition.module';
 import { MatchModule } from './match/match.module';
 import { UserModule } from './user/user.module';
 import { GoogleAuthModule } from './google-auth/google-auth.module';
@@ -23,6 +24,7 @@ import { GLOBAL_AUTH_GUARDS } from './user/Security';
     LoggerModule,
     MailTemplateModule,
     ChampionModule,
+    CompositionModule,
     MatchModule,
     UserModule,
     AccountModule,

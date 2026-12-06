@@ -19,13 +19,16 @@ import {
   spellsFromRiot,
 } from '../Function/championMapper';
 import { mergeTranslation } from '../Function/translationMerger';
+import { affiliationFromUniverse, ddragonIdFromAvatar, ddragonIdFromSlug } from '../Function/universeMapper';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
+import { UniverseApiService } from './UniverseApiService';
 
 /** Importe le catalogue depuis Data Dragon et la rotation gratuite depuis l'API Riot (commande `champions`). */
 @Injectable()
 export class ChampionSyncService {
   constructor(
     private readonly riot: RiotApiService,
+    private readonly universe: UniverseApiService,
     private readonly championRepository: ChampionRepository,
     private readonly versionRepository: VersionRepository,
     @Inject('DATA_SOURCE') private readonly dataSource: DataSource,
@@ -67,6 +70,47 @@ export class ChampionSyncService {
     }
 
     return imported;
+  }
+
+  /**
+   * Range régions, peuples et classes de chaque champion d'après la page Univers de Riot. Rejouable : réécrit ces trois
+   * colonnes, rien d'autre. Rend le nombre de champions mis à jour ; une fiche sans champion en base est ignorée.
+   */
+  async updateUniverse(log: (message: string) => void = () => undefined): Promise<number> {
+    const repository = this.dataSource.getRepository(ChampionEntity);
+    const champions = await repository.find({ select: { id: true, key: true, avatar: true } });
+
+    if (champions.length === 0) {
+      throw new Error("Aucun champion en base : lancer d'abord « champions update ».");
+    }
+
+    const byDdragonId = new Map(champions.map((champion) => [ddragonIdFromAvatar(champion.avatar ?? ''), champion]));
+    const seen = new Set<string>();
+
+    for (const slug of await this.universe.fetchSlugs()) {
+      const ddragonId = ddragonIdFromSlug(slug);
+      const champion = byDdragonId.get(ddragonId);
+
+      if (!champion) {
+        log(`Fiche Univers sans champion en base, ignorée : ${slug}`);
+        continue;
+      }
+
+      const affiliation = affiliationFromUniverse(await this.universe.fetchChampion(slug), ddragonId);
+
+      await repository.update({ id: champion.id }, affiliation);
+      seen.add(ddragonId);
+    }
+
+    const missing = [...byDdragonId.keys()].filter((id) => !seen.has(id));
+
+    if (missing.length > 0) {
+      log(`Champions absents de la page Univers (inchangés) : ${missing.join(', ')}`);
+    }
+
+    log(`${seen.size} champions : régions, peuples et classes à jour.`);
+
+    return seen.size;
   }
 
   /** Marque les champions de la rotation gratuite de la semaine ; rend leurs clés. */

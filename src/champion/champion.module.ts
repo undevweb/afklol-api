@@ -11,5 +11,6 @@ import { SERVICES } from './Service';
   imports: [DatabaseModule, LoggerModule],
   controllers: [...CONTROLLERS],
   providers: [...MANAGERS, ...PROVIDERS, ...REPOSITORIES, ...SERVICES],
+  exports: [...REPOSITORIES],
 })
 export class ChampionModule {}

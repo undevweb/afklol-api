@@ -15,6 +15,12 @@ export interface ChampionInterface {
   blurb?: string;
   lore?: string;
   lanes?: string[];
+  /** Régions de Runeterra (`noxus`, `ionia`...). */
+  regions?: string[];
+  /** Peuples (`yordle`, `vastaya`, `darkin`). */
+  races?: string[];
+  /** Classes (`mage`, `tank`...). */
+  classes?: string[];
   allyTips?: string[];
   enemyTips?: string[];
   free?: boolean;

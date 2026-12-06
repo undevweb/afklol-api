@@ -26,6 +26,18 @@ export class ChampionEntity implements ChampionInterface {
   @Column({ type: 'jsonb', default: () => '\'["top", "jungle", "support"]\'' })
   lanes?: string[];
 
+  /** Régions de Runeterra (page Univers : `noxus`, `ionia`...), `[]` si sans région. Voir `champions universe`. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  regions?: string[];
+
+  /** Peuples (`yordle`, `vastaya`, `darkin`). */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  races?: string[];
+
+  /** Classes de la page Univers (`mage`, `assassin`, `tank`...). */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  classes?: string[];
+
   /** Dans la rotation gratuite de la semaine (mis à jour par `champions free`). */
   @Column({ default: false })
   free?: boolean;

@@ -15,6 +15,7 @@ import { DATA_DRAGON_LANG, LOCALES } from '../Enum/LocaleEnum';
 import { ChampionManager } from '../Manager/ChampionManager';
 import { ChampionSyncService } from './ChampionSyncService';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
+import { UniverseApiService } from './UniverseApiService';
 
 const champion = (lang: string): RiotChampionData => ({
   id: 'Ahri',
@@ -62,6 +63,16 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
     },
   } as unknown as RiotApiService;
 
+  const universe = {
+    fetchSlugs: () => Promise.resolve(['ahri', 'norra']),
+    fetchChampion: () =>
+      Promise.resolve({
+        'associated-faction-slug': 'ionia',
+        races: [{ slug: 'vastaya' }],
+        roles: [{ slug: 'mage' }, { slug: 'assassin' }],
+      }),
+  } as unknown as UniverseApiService;
+
   const counts = async () => {
     const one = async (table: string) =>
       Number((await db.dataSource.query<{ n: string }[]>(`SELECT count(*) AS n FROM "${db.schema}"."${table}"`))[0].n);
@@ -84,7 +95,7 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
     const championRepository = new ChampionRepository(db.dataSource.getRepository(ChampionEntity));
     const versionRepository = new VersionRepository(db.dataSource.getRepository(VersionEntity));
 
-    sync = new ChampionSyncService(riot, championRepository, versionRepository, db.dataSource);
+    sync = new ChampionSyncService(riot, universe, championRepository, versionRepository, db.dataSource);
 
     const module = await Test.createTestingModule({
       controllers: [ChampionController],
@@ -160,6 +171,21 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
 
     expect(fetchedLangs.sort()).toEqual(['de_DE', 'es_ES', 'it_IT']);
     expect((await versionRepo.findOneByOrFail({ id: latest.id })).locales).toEqual(['fr', 'en', 'es', 'it', 'de']);
+  });
+
+  it('range régions, peuples et classes (page Univers), sans toucher au reste, fiche inconnue ignorée', async () => {
+    const logs: string[] = [];
+
+    await db.dataSource.query(`UPDATE "${db.schema}"."champion" SET "lanes" = '["mid"]'`);
+
+    expect(await sync.updateUniverse((line) => logs.push(line))).toBe(1);
+    expect(logs.some((line) => line.includes('norra'))).toBe(true);
+
+    const [row] = await db.dataSource.query<
+      { regions: string[]; races: string[]; classes: string[]; lanes: string[] }[]
+    >(`SELECT "regions", "races", "classes", "lanes" FROM "${db.schema}"."champion" WHERE "key" = 103`);
+
+    expect(row).toEqual({ regions: ['ionia'], races: ['vastaya'], classes: ['mage', 'assassin'], lanes: ['mid'] });
   });
 
   describe('GET /champions', () => {

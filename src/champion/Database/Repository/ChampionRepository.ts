@@ -71,6 +71,24 @@ export class ChampionRepository extends AbstractAppRepository<ChampionEntity> {
     return champions;
   }
 
+  /** Les champions de ces clés Riot (clé, avatar, régions) avec leur nom dans les langues demandées. */
+  async findByKeysWithNames(keys: number[], locales: LocaleEnum[]): Promise<ChampionEntity[]> {
+    const champions = await this.repository.find({
+      select: { id: true, key: true, avatar: true, regions: true, races: true },
+      where: { key: In(keys) },
+    });
+    const translations = await this.repository.manager.getRepository(ChampionTranslationEntity).find({
+      select: { championId: true, locale: true, name: true, title: true },
+      where: { championId: In(champions.map((champion) => champion.id)), locale: In(locales) },
+    });
+
+    for (const champion of champions) {
+      champion.translations = translations.filter((translation) => translation.championId === champion.id);
+    }
+
+    return champions;
+  }
+
   /** Charge, par quatre requêtes à plat (sans produit cartésien), les textes du champion, de ses skins et sorts. */
   private async withTranslations(champion: ChampionEntity, locales: LocaleEnum[]): Promise<ChampionEntity> {
     const manager = this.repository.manager;
