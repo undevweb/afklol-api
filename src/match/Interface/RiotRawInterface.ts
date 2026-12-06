@@ -101,6 +101,10 @@ export interface RiotTimelineEventRaw {
   laneType?: string;
   wardType?: string;
   creatorId?: number;
+  participantId?: number;
+  itemId?: number;
+  beforeId?: number;
+  afterId?: number;
 }
 
 export interface RiotTimelineRaw {
@@ -113,6 +117,8 @@ export interface RiotTimelineRaw {
         {
           position?: { x: number; y: number };
           totalGold: number;
+          currentGold: number;
+          xp: number;
           level: number;
           minionsKilled: number;
           jungleMinionsKilled: number;

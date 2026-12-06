@@ -8,6 +8,10 @@ const KEPT_TYPES: TimelineEventType[] = [
   'TURRET_PLATE_DESTROYED',
   'WARD_PLACED',
   'WARD_KILL',
+  'ITEM_PURCHASED',
+  'ITEM_SOLD',
+  'ITEM_DESTROYED',
+  'ITEM_UNDO',
 ];
 
 /** Retire les champs absents : la timeline compactée est mise en base, autant qu'elle reste petite. */
@@ -35,6 +39,10 @@ function mapEvent(raw: RiotTimelineEventRaw): TimelineEventInterface {
     laneType: raw.laneType,
     wardType: raw.wardType,
     creatorId: raw.creatorId || undefined,
+    participantId: raw.participantId,
+    itemId: raw.itemId,
+    beforeId: raw.beforeId,
+    afterId: raw.afterId,
   });
 }
 
@@ -54,6 +62,8 @@ export function mapTimeline(raw: RiotTimelineRaw): TimelineInterface {
         gold: player.totalGold,
         level: player.level,
         cs: player.minionsKilled + player.jungleMinionsKilled,
+        xp: player.xp ?? 0,
+        currentGold: player.currentGold ?? 0,
       })),
   }));
 

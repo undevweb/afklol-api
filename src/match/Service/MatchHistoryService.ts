@@ -14,6 +14,8 @@ const ACCOUNT_TTL_MS = 86_400_000;
 const IDS_TTL_MS = 120_000;
 /** Version du format gardé en base : la changer rend les anciennes entrées inutiles (elles ne sont plus relues). */
 const FORMAT = 'v1';
+/** La timeline a changé de forme (objets, xp, or courant) : ses entrées v1 ne sont plus relues. */
+const TIMELINE_FORMAT = 'v2';
 
 /** L'historique d'un joueur et le détail de ses parties : Account-V1 puis Match-V5, avec cache. */
 @Injectable()
@@ -89,14 +91,18 @@ export class MatchHistoryService {
 
   async getTimeline(matchId: string): Promise<TimelineInterface> {
     const platform = this.platformOf(matchId);
-    const timeline = await this.cache.remember<TimelineInterface>(`timeline:${FORMAT}:${matchId}`, null, async () => {
-      const raw = await this.http.get<RiotTimelineRaw>(
-        regionalRouteOf(platform),
-        `/lol/match/v5/matches/${matchId}/timeline`,
-      );
+    const timeline = await this.cache.remember<TimelineInterface>(
+      `timeline:${TIMELINE_FORMAT}:${matchId}`,
+      null,
+      async () => {
+        const raw = await this.http.get<RiotTimelineRaw>(
+          regionalRouteOf(platform),
+          `/lol/match/v5/matches/${matchId}/timeline`,
+        );
 
-      return raw && mapTimeline(raw);
-    });
+        return raw && mapTimeline(raw);
+      },
+    );
 
     if (!timeline) {
       throw riotNotFound('TIMELINE_NOT_FOUND');

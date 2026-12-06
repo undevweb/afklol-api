@@ -5,6 +5,8 @@ export interface TimelinePlayerFrameInterface {
   gold: number;
   level: number;
   cs: number;
+  xp: number;
+  currentGold: number;
 }
 
 /** Une image par minute : la position et l'état de chacun des 10 joueurs. */
@@ -15,7 +17,16 @@ export interface TimelineFrameInterface {
 }
 
 export type TimelineEventType =
-  'CHAMPION_KILL' | 'ELITE_MONSTER_KILL' | 'BUILDING_KILL' | 'TURRET_PLATE_DESTROYED' | 'WARD_PLACED' | 'WARD_KILL';
+  | 'CHAMPION_KILL'
+  | 'ELITE_MONSTER_KILL'
+  | 'BUILDING_KILL'
+  | 'TURRET_PLATE_DESTROYED'
+  | 'WARD_PLACED'
+  | 'WARD_KILL'
+  | 'ITEM_PURCHASED'
+  | 'ITEM_SOLD'
+  | 'ITEM_DESTROYED'
+  | 'ITEM_UNDO';
 
 /** Un évènement de la partie ; les champs absents ne concernent pas ce type. `x`/`y` manquent pour les balises. */
 export interface TimelineEventInterface {
@@ -36,6 +47,11 @@ export interface TimelineEventInterface {
   wardType?: string;
   /** Pour une balise posée : le joueur qui l'a posée. */
   creatorId?: number;
+  /** Évènements d'objets : le joueur, l'objet (achat, vente, consommation) ou l'objet retiré/rendu (annulation). */
+  participantId?: number;
+  itemId?: number;
+  beforeId?: number;
+  afterId?: number;
 }
 
 export interface TimelineInterface {

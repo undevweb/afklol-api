@@ -4,8 +4,16 @@ import { RiotTimelineRaw } from '../Interface/RiotRawInterface';
 const frame = (timestamp: number, events: RiotTimelineRaw['info']['frames'][number]['events'] = []) => ({
   timestamp,
   participantFrames: {
-    '1': { position: { x: 100.4, y: 200.6 }, totalGold: 500, level: 1, minionsKilled: 2, jungleMinionsKilled: 1 },
-    '2': { totalGold: 500, level: 1, minionsKilled: 0, jungleMinionsKilled: 0 },
+    '1': {
+      position: { x: 100.4, y: 200.6 },
+      totalGold: 500,
+      currentGold: 40,
+      xp: 80,
+      level: 1,
+      minionsKilled: 2,
+      jungleMinionsKilled: 1,
+    },
+    '2': { totalGold: 500, currentGold: 40, xp: 80, level: 1, minionsKilled: 0, jungleMinionsKilled: 0 },
   },
   events,
 });
@@ -17,7 +25,7 @@ describe('mapTimeline', () => {
       frames: [
         frame(0),
         frame(60000, [
-          { timestamp: 61000, type: 'ITEM_PURCHASED' },
+          { timestamp: 61000, type: 'ITEM_PURCHASED', participantId: 1, itemId: 1055 },
           {
             timestamp: 65000,
             type: 'CHAMPION_KILL',
@@ -50,11 +58,14 @@ describe('mapTimeline', () => {
   });
 
   it('garde la position arrondie de chaque joueur et saute ceux sans position', () => {
-    expect(timeline.frames[0].players).toEqual([{ participantId: 1, x: 100, y: 201, gold: 500, level: 1, cs: 3 }]);
+    expect(timeline.frames[0].players).toEqual([
+      { participantId: 1, x: 100, y: 201, gold: 500, level: 1, cs: 3, xp: 80, currentGold: 40 },
+    ]);
   });
 
-  it('ne garde que les évènements de la carte, triés par date', () => {
+  it('garde les évènements de la carte et des objets, triés par date, sans les autres', () => {
     expect(timeline.events.map((event) => event.type)).toEqual([
+      'ITEM_PURCHASED',
       'WARD_PLACED',
       'ELITE_MONSTER_KILL',
       'BUILDING_KILL',
@@ -63,7 +74,7 @@ describe('mapTimeline', () => {
   });
 
   it('rattache l’équipe : tueuse pour un monstre, perdante pour un bâtiment', () => {
-    const [, monster, building] = timeline.events;
+    const [, , monster, building] = timeline.events;
 
     expect(monster).toMatchObject({ teamId: 100, monsterType: 'DRAGON', x: 9 });
     expect(building).toMatchObject({ teamId: 200, buildingType: 'TOWER_BUILDING' });
