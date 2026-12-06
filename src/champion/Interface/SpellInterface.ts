@@ -1,4 +1,5 @@
 import { SpellSlotEnum } from '../Enum/SpellSlotEnum';
+import { SpellTranslationInterface } from './SpellTranslationInterface';
 
 export interface SpellInterface {
   id?: string;
@@ -8,4 +9,5 @@ export interface SpellInterface {
   image?: string;
   animation?: string | null;
   championId?: string;
+  translations?: SpellTranslationInterface[];
 }

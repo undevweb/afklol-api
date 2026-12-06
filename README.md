@@ -12,20 +12,37 @@ Reprise de l'ancienne API Symfony/PHP (`afklol-api`, 2023) : mêmes données et 
 
 | Route | Accès | Rôle |
 |---|---|---|
-| `GET /champions` | public | catalogue (clé, nom, titre, avatar, lignes, rotation gratuite) |
-| `GET /champions/:key` | public | fiche : profil, 5 sorts (`spells[].slot` = `passive`/`Q`/`W`/`E`/`R`), apparences, conseils |
-| `GET/PUT /admin/champions[/:id]` | ADMIN | prix (RP, essence bleue) et lignes jouables |
+| `GET /champions[?lang=]` | public | catalogue (clé, nom, titre, avatar, lignes, rotation gratuite) |
+| `GET /champions/:key[?lang=]` | public | fiche : profil, 5 sorts (`spells[].slot` = `passive`/`Q`/`W`/`E`/`R`), apparences et variantes, conseils |
+| `GET/PUT /admin/champions[/:id]` | ADMIN | prix (RP, essence bleue) et lignes jouables (textes en français) |
 | `GET/PUT /admin/champions/:championId/skins[/:id]` | ADMIN | prix et vidéo d'une apparence |
 
-`:key` est l'identifiant Riot du champion. Les prix et lignes sont saisis à la main : l'import ne les écrase pas.
+`:key` est l'identifiant Riot du champion. Les prix, lignes et vidéos sont saisis à la main : l'import ne les écrase pas.
+
+### Langues (fr, en, es, it, de)
+
+`?lang=fr|en|es|it|de` (défaut `fr`) choisit la langue des textes : nom, titre, histoire et conseils du champion, noms des
+apparences et des variantes, nom et description des sorts. La réponse garde la même forme dans toutes les langues
+(`name`, `title`, `lore`... à plat, pas de `translations`). Une valeur inconnue est refusée en 400 (`LANG_UNKNOWN`) ; si une
+traduction manque, le texte français est rendu à la place. Les routes d'administration rendent toujours le français.
+
+**Modèle** : les données communes (clé Riot, images, prix, lignes, vidéos, rotation gratuite) restent dans `champion`, `skin`,
+`chroma`, `spell` ; les textes sont dans `champion_translation`, `skin_translation`, `chroma_translation`,
+`spell_translation` (une ligne par entité et par langue, clé unique `(entité, locale)` qui sert aussi d'index à la clé
+étrangère). Choix d'une table par entité plutôt que d'un `jsonb` par langue : schéma typé et contraint, relations déclarées
+comme partout ailleurs dans le kit, une langue de plus = des lignes de plus, sans migration de colonnes. Les codes de langue
+sont dans `Enum/LocaleEnum.ts` (avec la correspondance Data Dragon : `fr_FR`, `en_US`, `es_ES`, `it_IT`, `de_DE`).
 
 **Import depuis Riot** (commande, jamais en HTTP) :
 
 ```bash
-pnpm run champions -- update   # catalogue Data Dragon (fr_FR) ; sans effet si la version est déjà importée
+pnpm run champions -- update   # catalogue Data Dragon dans les 5 langues ; sans effet si la version est déjà importée
 pnpm run champions -- free     # rotation gratuite de la semaine ; exige RIOT_API_KEY
 # serveur : docker compose exec api node dist/cli/champions.js update
 ```
+
+Une version est « à jour » quand les cinq langues sont importées (`version.locales`) : un import interrompu reprend aux langues
+manquantes, et rejouer `update` ne crée aucun doublon. Compter environ 175 requêtes Data Dragon par langue.
 
 Aucune tâche planifiée n'est en place : `update` se lance à la main après un patch, `free` chaque semaine.
 

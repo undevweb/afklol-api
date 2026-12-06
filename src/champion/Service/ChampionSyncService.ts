@@ -2,15 +2,24 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ChampionEntity } from '../Database/Entity/ChampionEntity';
 import { ChampionInfoEntity } from '../Database/Entity/ChampionInfoEntity';
+import { ChampionTranslationEntity } from '../Database/Entity/ChampionTranslationEntity';
 import { ChromaEntity } from '../Database/Entity/ChromaEntity';
+import { ChromaTranslationEntity } from '../Database/Entity/ChromaTranslationEntity';
 import { SkinEntity } from '../Database/Entity/SkinEntity';
+import { SkinTranslationEntity } from '../Database/Entity/SkinTranslationEntity';
 import { SpellEntity } from '../Database/Entity/SpellEntity';
+import { SpellTranslationEntity } from '../Database/Entity/SpellTranslationEntity';
 import { ChampionRepository } from '../Database/Repository/ChampionRepository';
 import { VersionRepository } from '../Database/Repository/VersionRepository';
-import { championFromRiot, skinsFromRiot, spellsFromRiot } from '../Function/championMapper';
+import { DATA_DRAGON_LANG, LOCALES, LocaleEnum } from '../Enum/LocaleEnum';
+import {
+  championFromRiot,
+  championTranslationFromRiot,
+  skinsFromRiot,
+  spellsFromRiot,
+} from '../Function/championMapper';
+import { mergeTranslation } from '../Function/translationMerger';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
-
-const LANG = 'fr_FR';
 
 /** Importe le catalogue depuis Data Dragon et la rotation gratuite depuis l'API Riot (commande `champions`). */
 @Injectable()
@@ -22,28 +31,42 @@ export class ChampionSyncService {
     @Inject('DATA_SOURCE') private readonly dataSource: DataSource,
   ) {}
 
-  /** Importe tous les champions si Riot a publié une version que nous n'avons pas ; rend le nombre importé. */
+  /**
+   * Importe le catalogue dans toutes les langues si Riot a publié une version que nous n'avons pas, ou s'il manque
+   * des langues pour la dernière version ; rend le nombre de champions importés (0 si tout était à jour).
+   */
   async update(log: (message: string) => void = () => undefined): Promise<number> {
     const latest = await this.riot.fetchLatestVersion();
     const known = await this.versionRepository.findLatest();
+    const version =
+      known?.name === latest
+        ? known
+        : await this.versionRepository.save(this.versionRepository.createEntity({ name: latest, locales: [] }));
+    const missing = LOCALES.filter((locale) => !version.locales?.includes(locale));
 
-    if (known?.name === latest) {
-      log(`Déjà à jour (version ${latest}).`);
+    if (missing.length === 0) {
+      log(`Déjà à jour (version ${latest}, langues : ${LOCALES.join(', ')}).`);
 
       return 0;
     }
 
-    const champions = await this.riot.fetchChampions(latest, LANG);
+    let imported = 0;
 
-    for (const data of champions) {
-      await this.upsert(data, latest);
+    for (const locale of missing) {
+      const champions = await this.riot.fetchChampions(latest, DATA_DRAGON_LANG[locale]);
+
+      for (const data of champions) {
+        await this.upsert(data, latest, locale);
+      }
+
+      // La langue n'est notée qu'une fois tous ses champions importés : un import interrompu reprend à cette langue.
+      version.locales = [...(version.locales ?? []), locale];
+      await this.versionRepository.save(version);
+      imported = champions.length;
+      log(`${champions.length} champions importés en ${locale} (version ${latest}).`);
     }
 
-    // La version n'est notée qu'une fois tout importé : un import interrompu est repris au prochain passage.
-    await this.versionRepository.save(this.versionRepository.createEntity({ name: latest }));
-    log(`${champions.length} champions importés (version ${latest}).`);
-
-    return champions.length;
+    return imported;
   }
 
   /** Marque les champions de la rotation gratuite de la semaine ; rend leurs clés. */
@@ -66,24 +89,48 @@ export class ChampionSyncService {
     return keys;
   }
 
-  private async upsert(data: RiotChampionData, version: string): Promise<void> {
-    const key = Number(data.key);
-    const existing = await this.championRepository.findOneByKeyDetailed(key);
+  /** Crée ou met à jour un champion et sa traduction `locale` (prix, lignes, vidéos et autres langues intacts). */
+  private async upsert(data: RiotChampionData, version: string, locale: LocaleEnum): Promise<void> {
+    const existing = await this.championRepository.findOneByKeyWithAllTranslations(Number(data.key));
     const champion = Object.assign(existing ?? new ChampionEntity(), championFromRiot(data, version));
 
+    champion.translations = mergeTranslation(
+      champion.translations,
+      championTranslationFromRiot(data, locale),
+      () => new ChampionTranslationEntity(),
+    );
     champion.info = Object.assign(champion.info ?? new ChampionInfoEntity(), data.info);
-    champion.skins = skinsFromRiot(data).map((skin) => {
+    champion.skins = skinsFromRiot(data, locale).map((skin) => {
+      const { translations, chromas, ...common } = skin;
       const entity = champion.skins?.find((current) => current.key === skin.key) ?? new SkinEntity();
 
-      return Object.assign(entity, skin, {
-        chromas: (skin.chromas ?? []).map((chroma) =>
-          Object.assign(entity.chromas?.find((current) => current.key === chroma.key) ?? new ChromaEntity(), chroma),
-        ),
+      Object.assign(entity, common);
+      entity.translations = mergeTranslation(entity.translations, translations![0], () => new SkinTranslationEntity());
+      entity.chromas = (chromas ?? []).map((chromaData) => {
+        const { translations: chromaTexts, ...chromaCommon } = chromaData;
+        const chroma = entity.chromas?.find((current) => current.key === chromaData.key) ?? new ChromaEntity();
+
+        Object.assign(chroma, chromaCommon);
+        chroma.translations = mergeTranslation(
+          chroma.translations,
+          chromaTexts![0],
+          () => new ChromaTranslationEntity(),
+        );
+
+        return chroma;
       });
+
+      return entity;
     });
-    champion.spells = spellsFromRiot(data, version).map((spell) =>
-      Object.assign(champion.spells?.find((current) => current.slot === spell.slot) ?? new SpellEntity(), spell),
-    );
+    champion.spells = spellsFromRiot(data, version, locale).map((spell) => {
+      const { translations, ...common } = spell;
+      const entity = champion.spells?.find((current) => current.slot === spell.slot) ?? new SpellEntity();
+
+      Object.assign(entity, common);
+      entity.translations = mergeTranslation(entity.translations, translations![0], () => new SpellTranslationEntity());
+
+      return entity;
+    });
 
     await this.championRepository.save(champion);
   }

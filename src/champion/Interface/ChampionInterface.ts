@@ -1,4 +1,5 @@
 import { ChampionInfoInterface } from './ChampionInfoInterface';
+import { ChampionTranslationInterface } from './ChampionTranslationInterface';
 import { SkinInterface } from './SkinInterface';
 import { SpellInterface } from './SpellInterface';
 
@@ -20,4 +21,6 @@ export interface ChampionInterface {
   info?: ChampionInfoInterface;
   skins?: SkinInterface[];
   spells?: SpellInterface[];
+  /** Les textes dans chaque langue (base) ; les réponses publiques les aplatissent dans `name`, `title`... */
+  translations?: ChampionTranslationInterface[];
 }

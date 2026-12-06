@@ -1,4 +1,5 @@
 import { ChromaInterface } from './ChromaInterface';
+import { SkinTranslationInterface } from './SkinTranslationInterface';
 
 export interface SkinInterface {
   id?: string;
@@ -11,4 +12,5 @@ export interface SkinInterface {
   price?: number | null;
   championId?: string;
   chromas?: ChromaInterface[];
+  translations?: SkinTranslationInterface[];
 }

@@ -3,6 +3,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Request } from '@nest
 import { WinstonLogger } from '../../../../logger/winston-logger';
 import { RolesEnum } from '../../../../user/Enum/RolesEnum';
 import { Roles } from '../../../../user/Security/RolesDecorator';
+import { DEFAULT_LOCALE } from '../../../Enum/LocaleEnum';
 import { SkinManager } from '../../../Manager/SkinManager';
 import { SkinInterface } from '../../../Interface/SkinInterface';
 import { SkinPutdto } from '../../Dto/SkinPutdto';
@@ -20,7 +21,7 @@ export class AdminSkinController {
   @Roles(RolesEnum.ADMIN)
   @Get()
   async getListOfChampion(@Param('championId', ParseUUIDPipe) championId: string): Promise<SkinInterface[]> {
-    return this.manager.getListOfParent('championId', championId);
+    return this.manager.getListOfChampionLocalized(championId, DEFAULT_LOCALE);
   }
 
   @Roles(RolesEnum.ADMIN)
@@ -33,6 +34,8 @@ export class AdminSkinController {
   ): Promise<SkinInterface> {
     await this.manager.assertOfParent(id, 'championId', championId);
 
-    return this.manager.update(id, item);
+    await this.manager.update(id, item);
+
+    return this.manager.getLocalized(id, DEFAULT_LOCALE);
   }
 }

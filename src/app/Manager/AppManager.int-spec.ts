@@ -27,9 +27,13 @@ describe('AppManager — éléments d’un parent (Postgres réel)', () => {
     manager = new SkinTestManager(new SkinRepository(db.dataSource.getRepository(SkinEntity)));
 
     const em = db.dataSource.manager;
-    const champion = (key: number, name: string) =>
-      em.save(ChampionEntity, { key, name, title: name, avatar: 'a', blurb: 'b', lore: 'l' });
-    const skin = (championId: string, key: number, name: string) => ({ championId, key, name, splashart: 's' });
+    const champion = (key: number, name: string) => em.save(ChampionEntity, { key, avatar: `a-${name}` });
+    const skin = (championId: string, key: number, name: string) => ({
+      championId,
+      key,
+      num: key,
+      splashart: `s-${name}`,
+    });
 
     championA = await champion(1, 'A');
     championB = await champion(2, 'B');

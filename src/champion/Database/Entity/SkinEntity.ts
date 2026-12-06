@@ -2,6 +2,7 @@ import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGenerat
 import { SkinInterface } from '../../Interface/SkinInterface';
 import { ChampionEntity } from './ChampionEntity';
 import { ChromaEntity } from './ChromaEntity';
+import { SkinTranslationEntity } from './SkinTranslationEntity';
 
 @Entity('skin')
 export class SkinEntity implements SkinInterface {
@@ -14,9 +15,6 @@ export class SkinEntity implements SkinInterface {
 
   @Column({ type: 'int', default: 0 })
   num?: number;
-
-  @Column()
-  name?: string;
 
   @Column()
   splashart?: string;
@@ -35,6 +33,9 @@ export class SkinEntity implements SkinInterface {
   @ManyToOne(() => ChampionEntity, (champion) => champion.skins, { onDelete: 'CASCADE', orphanedRowAction: 'delete' })
   @JoinColumn({ name: 'championId' })
   champion?: ChampionEntity;
+
+  @OneToMany(() => SkinTranslationEntity, (translation) => translation.skin, { cascade: true })
+  translations?: SkinTranslationEntity[];
 
   @OneToMany(() => ChromaEntity, (chroma) => chroma.skin, { cascade: true })
   chromas?: ChromaEntity[];

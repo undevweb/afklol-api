@@ -1,5 +1,6 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { ChromaInterface } from '../../Interface/ChromaInterface';
+import { ChromaTranslationEntity } from './ChromaTranslationEntity';
 import { SkinEntity } from './SkinEntity';
 
 /** Une variante de couleur d'un skin (Data Dragon la range parmi les skins, avec `parentSkin`). */
@@ -12,11 +13,11 @@ export class ChromaEntity implements ChromaInterface {
   @Column({ type: 'int' })
   key?: number;
 
-  @Column()
-  name?: string;
-
   @Column({ type: 'int' })
   num?: number;
+
+  @OneToMany(() => ChromaTranslationEntity, (translation) => translation.chroma, { cascade: true })
+  translations?: ChromaTranslationEntity[];
 
   @Index('IDX_chroma_skinId')
   @Column({ type: 'uuid' })

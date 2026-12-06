@@ -4,6 +4,7 @@ import { WinstonLogger } from '../../../../logger/winston-logger';
 import { AbstractAppController } from '../../../../app/Api/Controller/AbstractAppController';
 import { RolesEnum } from '../../../../user/Enum/RolesEnum';
 import { Roles } from '../../../../user/Security/RolesDecorator';
+import { DEFAULT_LOCALE } from '../../../Enum/LocaleEnum';
 import { ChampionManager } from '../../../Manager/ChampionManager';
 import { ChampionInterface } from '../../../Interface/ChampionInterface';
 import { ChampionPutdto } from '../../Dto/ChampionPutdto';
@@ -22,13 +23,13 @@ export class AdminChampionController extends AbstractAppController<ChampionInter
   @Roles(RolesEnum.ADMIN)
   @Get()
   async getList(): Promise<ChampionInterface[]> {
-    return this.manager.getListDetailed();
+    return this.manager.getListDetailed(DEFAULT_LOCALE);
   }
 
   @Roles(RolesEnum.ADMIN)
   @Get('/:id')
   async getById(@Request() req, @Param('id', ParseUUIDPipe) id: string): Promise<ChampionInterface> {
-    return this.manager.findOrThrow(id);
+    return this.manager.getDetailedById(id, DEFAULT_LOCALE);
   }
 
   @Roles(RolesEnum.ADMIN)
@@ -38,6 +39,8 @@ export class AdminChampionController extends AbstractAppController<ChampionInter
     @Param('id', ParseUUIDPipe) id: string,
     @Body() item: ChampionPutdto,
   ): Promise<ChampionInterface> {
-    return super.put(req, id, item);
+    await super.put(req, id, item);
+
+    return this.manager.getDetailedById(id, DEFAULT_LOCALE);
   }
 }
