@@ -34,6 +34,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'GET /compositions': 'compositions amusantes : le contenu du site, lisible sans compte',
   'GET /matches/history': 'historique de parties d’un joueur LoL (Riot ID) : lisible sans compte',
   'GET /matches/static': 'noms et images Data Dragon (objets, sorts, runes) pour dessiner une partie',
+  'GET /players/suggestions':
+    'autocomplétion des pseudos déjà cherchés (Riot ID publics, base locale, sans appel à Riot), sans connexion',
   'GET /matches/:matchId': 'détail d’une partie publique',
   'GET /matches/:matchId/timeline': 'timeline d’une partie publique (carte animée)',
   'POST /auth/:provider/connect': 'connexion avec un fournisseur (Google, Discord, Facebook, X…)',

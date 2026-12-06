@@ -128,3 +128,9 @@ export interface RiotTimelineRaw {
     }[];
   };
 }
+
+/** Summoner-V4 : seuls l'icône et le niveau sont lus. */
+export interface RiotSummonerRaw {
+  profileIconId: number;
+  summonerLevel: number;
+}
