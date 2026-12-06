@@ -1,6 +1,7 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { SkinInterface } from '../../Interface/SkinInterface';
 import { ChampionEntity } from './ChampionEntity';
+import { ChromaEntity } from './ChromaEntity';
 
 @Entity('skin')
 export class SkinEntity implements SkinInterface {
@@ -10,6 +11,9 @@ export class SkinEntity implements SkinInterface {
   /** Identifiant Riot de l'apparence. */
   @Column({ type: 'int' })
   key?: number;
+
+  @Column({ type: 'int', default: 0 })
+  num?: number;
 
   @Column()
   name?: string;
@@ -28,7 +32,10 @@ export class SkinEntity implements SkinInterface {
   @Column({ type: 'uuid' })
   championId?: string;
 
-  @ManyToOne(() => ChampionEntity, (champion) => champion.skins, { onDelete: 'CASCADE' })
+  @ManyToOne(() => ChampionEntity, (champion) => champion.skins, { onDelete: 'CASCADE', orphanedRowAction: 'delete' })
   @JoinColumn({ name: 'championId' })
   champion?: ChampionEntity;
+
+  @OneToMany(() => ChromaEntity, (chroma) => chroma.skin, { cascade: true })
+  chromas?: ChromaEntity[];
 }

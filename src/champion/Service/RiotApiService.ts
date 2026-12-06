@@ -12,7 +12,7 @@ export interface RiotChampionData {
   allytips: string[];
   enemytips: string[];
   info: { attack: number; defense: number; magic: number; difficulty: number };
-  skins: { id: string; num: number; name: string }[];
+  skins: { id: string; num: number; name: string; parentSkin?: number }[];
   spells: { name: string; description: string; image: { full: string } }[];
   passive: { name: string; description: string; image: { full: string } };
 }
@@ -56,9 +56,18 @@ export class RiotApiService {
       throw new Error('RIOT_API_KEY manquante : impossible de lire la rotation gratuite.');
     }
 
-    const rotation = await this.get<{ freeChampionIds: number[] }>(ROTATION_URL, { 'X-Riot-Token': apiKey });
+    // Riot a renommé les champs (2026) : `sr` = rotation de la Faille de l'invocateur, `newplayer` = débutants.
+    // `freeChampionIds` est l'ancien nom, gardé au cas où l'API reviendrait en arrière.
+    const rotation = await this.get<{ sr?: number[]; freeChampionIds?: number[] }>(ROTATION_URL, {
+      'X-Riot-Token': apiKey,
+    });
+    const keys = rotation.sr ?? rotation.freeChampionIds;
 
-    return rotation.freeChampionIds;
+    if (!Array.isArray(keys)) {
+      throw new Error('Réponse inattendue de la rotation gratuite Riot (ni `sr` ni `freeChampionIds`).');
+    }
+
+    return keys;
   }
 
   private async get<T>(url: string, headers: Record<string, string> = {}): Promise<T> {

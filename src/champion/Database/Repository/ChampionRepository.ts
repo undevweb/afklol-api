@@ -13,8 +13,8 @@ export class ChampionRepository extends AbstractAppRepository<ChampionEntity> {
   async findOneByKeyDetailed(key: number): Promise<ChampionEntity | null> {
     return this.repository.findOne({
       where: { key },
-      relations: { info: true, skins: true, spells: true },
-      order: { skins: { key: 'ASC' } },
+      relations: { info: true, skins: { chromas: true }, spells: true },
+      order: { skins: { num: 'ASC', chromas: { num: 'ASC' } } },
     });
   }
 }

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ChampionEntity } from '../Database/Entity/ChampionEntity';
 import { ChampionInfoEntity } from '../Database/Entity/ChampionInfoEntity';
+import { ChromaEntity } from '../Database/Entity/ChromaEntity';
 import { SkinEntity } from '../Database/Entity/SkinEntity';
 import { SpellEntity } from '../Database/Entity/SpellEntity';
 import { ChampionRepository } from '../Database/Repository/ChampionRepository';
@@ -71,9 +72,15 @@ export class ChampionSyncService {
     const champion = Object.assign(existing ?? new ChampionEntity(), championFromRiot(data, version));
 
     champion.info = Object.assign(champion.info ?? new ChampionInfoEntity(), data.info);
-    champion.skins = skinsFromRiot(data).map((skin) =>
-      Object.assign(champion.skins?.find((current) => current.key === skin.key) ?? new SkinEntity(), skin),
-    );
+    champion.skins = skinsFromRiot(data).map((skin) => {
+      const entity = champion.skins?.find((current) => current.key === skin.key) ?? new SkinEntity();
+
+      return Object.assign(entity, skin, {
+        chromas: (skin.chromas ?? []).map((chroma) =>
+          Object.assign(entity.chromas?.find((current) => current.key === chroma.key) ?? new ChromaEntity(), chroma),
+        ),
+      });
+    });
     champion.spells = spellsFromRiot(data, version).map((spell) =>
       Object.assign(champion.spells?.find((current) => current.slot === spell.slot) ?? new SpellEntity(), spell),
     );

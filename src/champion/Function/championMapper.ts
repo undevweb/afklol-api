@@ -1,5 +1,6 @@
 import { SpellSlotEnum } from '../Enum/SpellSlotEnum';
 import { ChampionInterface } from '../Interface/ChampionInterface';
+import { ChromaInterface } from '../Interface/ChromaInterface';
 import { SkinInterface } from '../Interface/SkinInterface';
 import { SpellInterface } from '../Interface/SpellInterface';
 import { RiotChampionData } from '../Service/RiotApiService';
@@ -31,8 +32,25 @@ export function championFromRiot(data: RiotChampionData, version: string): Champ
   };
 }
 
+/**
+ * Les skins d'un champion, chacun avec ses chromas. Data Dragon range les deux dans `skins` : une variante porte
+ * `parentSkin` (le `num` du skin dont elle est la couleur) et n'a pas d'illustration propre.
+ */
 export function skinsFromRiot(data: RiotChampionData): SkinInterface[] {
-  return data.skins.map((skin) => ({ key: Number(skin.id), name: skin.name, splashart: SKIN_URL(data.id, skin.num) }));
+  const chromasOf = (num: number): ChromaInterface[] =>
+    data.skins
+      .filter((skin) => skin.parentSkin === num)
+      .map((chroma) => ({ key: Number(chroma.id), name: chroma.name, num: chroma.num }));
+
+  return data.skins
+    .filter((skin) => skin.parentSkin === undefined)
+    .map((skin) => ({
+      key: Number(skin.id),
+      num: skin.num,
+      name: skin.name,
+      splashart: SKIN_URL(data.id, skin.num),
+      chromas: chromasOf(skin.num),
+    }));
 }
 
 export function spellsFromRiot(data: RiotChampionData, version: string): SpellInterface[] {
