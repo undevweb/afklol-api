@@ -83,6 +83,7 @@ export interface MatchSummaryPlayerInterface {
   puuid: string;
   riotId: string;
   championId: number;
+  championName: string;
   teamId: number;
 }
 

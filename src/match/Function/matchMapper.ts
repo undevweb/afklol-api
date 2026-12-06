@@ -120,10 +120,11 @@ export function summarizeMatch(match: MatchInterface, puuid: string): MatchSumma
     player,
     teamKills: team?.kills ?? 0,
     teamDamage: team?.damage ?? 0,
-    players: match.participants.map(({ puuid: id, riotId, championId, teamId }) => ({
+    players: match.participants.map(({ puuid: id, riotId, championId, championName, teamId }) => ({
       puuid: id,
       riotId,
       championId,
+      championName,
       teamId,
     })),
   };
