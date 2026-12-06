@@ -23,7 +23,7 @@ const API_ONLY = ['Dto', 'Controller'];
 /** Les dossiers partagés (`app/`, `user/`) ne dépendent pas d'un domaine métier. */
 const SHARED_DOMAINS = ['app', 'user'];
 /** Les domaines métier de l'application. `app/` et `user/` ne doivent dépendre d'aucun. */
-const BUSINESS_DOMAINS = ['champion'];
+const BUSINESS_DOMAINS = ['champion', 'match'];
 
 interface Edge {
   from: string;
