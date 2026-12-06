@@ -16,6 +16,7 @@
   "GET /matches/history": "public",
   "GET /matches/static": "public",
   "GET /me/social-networks": "authenticated",
+  "GET /players/suggestions": "public",
   "GET /role": "roles: ADMIN",
   "GET /role/:id": "roles: ADMIN",
   "GET /users": "roles: ADMIN",

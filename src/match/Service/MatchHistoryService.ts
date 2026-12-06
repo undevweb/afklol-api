@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { RiotHttpService } from './RiotHttpService';
 import { RiotCacheService } from './RiotCacheService';
+import { RiotAccountService } from './RiotAccountService';
+import { candidateTags, MAX_TAG_GUESSES, parseGameName } from '../Function/riotIdGuess';
 import { PlatformEnum } from '../Enum/PlatformEnum';
 import { parseRiotId, platformOfMatchId, regionalRouteOf } from '../Function/platform';
 import { mapMatch, summarizeMatch } from '../Function/matchMapper';
@@ -23,6 +25,7 @@ export class MatchHistoryService {
   constructor(
     private readonly http: RiotHttpService,
     private readonly cache: RiotCacheService,
+    private readonly accounts: RiotAccountService,
   ) {}
 
   async getHistory(
@@ -31,27 +34,11 @@ export class MatchHistoryService {
     start: number,
     count: number,
   ): Promise<MatchHistoryInterface> {
-    const parsed = parseRiotId(riotId);
-
-    if (!parsed) {
-      throw new RiotException(400, 'INVALID_RIOT_ID');
-    }
-
     const region = regionalRouteOf(platform);
-    const account = await this.cache.remember<RiotAccountInterface>(
-      `account:${FORMAT}:${parsed.gameName.toLowerCase()}#${parsed.tagLine.toLowerCase()}`,
-      ACCOUNT_TTL_MS,
-      async () => {
-        const name = encodeURIComponent(parsed.gameName);
-        const tag = encodeURIComponent(parsed.tagLine);
-        const raw = await this.http.get<RiotAccountRaw>(region, `/riot/account/v1/accounts/by-riot-id/${name}/${tag}`);
+    const account = await this.resolveAccount(platform, riotId);
 
-        return raw && { puuid: raw.puuid, gameName: raw.gameName, tagLine: raw.tagLine };
-      },
-    );
-
-    if (!account) {
-      throw riotNotFound('PLAYER_NOT_FOUND');
+    if (start === 0) {
+      await this.accounts.record(account, platform);
     }
 
     const ids = await this.cache.remember<string[]>(
@@ -77,6 +64,71 @@ export class MatchHistoryService {
         return summary ? [summary] : [];
       }),
     };
+  }
+
+  /**
+   * `Pseudo#TAG` : une recherche exacte. `Pseudo` seul : Riot n'a pas de recherche par pseudo, on essaie les tags déjà
+   * vus pour ce pseudo puis les tags courants du serveur (au plus `MAX_TAG_GUESSES`, tant que la clé a de la marge).
+   */
+  private async resolveAccount(platform: PlatformEnum, riotId: string): Promise<RiotAccountInterface> {
+    if (riotId.includes('#')) {
+      const parsed = parseRiotId(riotId);
+
+      if (!parsed) {
+        throw new RiotException(400, 'INVALID_RIOT_ID');
+      }
+
+      const account = await this.findAccount(platform, parsed.gameName, parsed.tagLine);
+
+      if (!account) {
+        throw riotNotFound('PLAYER_NOT_FOUND');
+      }
+
+      return account;
+    }
+
+    const gameName = parseGameName(riotId);
+
+    if (!gameName) {
+      throw new RiotException(400, 'INVALID_RIOT_ID');
+    }
+
+    const known = await this.accounts.knownTags(gameName, platform, MAX_TAG_GUESSES);
+
+    for (const [index, tagLine] of candidateTags(platform, known).entries()) {
+      if (index > 0 && !this.http.canSpare()) {
+        break;
+      }
+
+      const account = await this.findAccount(platform, gameName, tagLine);
+
+      if (account) {
+        return account;
+      }
+    }
+
+    throw riotNotFound('TAG_REQUIRED');
+  }
+
+  private async findAccount(
+    platform: PlatformEnum,
+    gameName: string,
+    tagLine: string,
+  ): Promise<RiotAccountInterface | null> {
+    return this.cache.remember<RiotAccountInterface>(
+      `account:${FORMAT}:${gameName.toLowerCase()}#${tagLine.toLowerCase()}`,
+      ACCOUNT_TTL_MS,
+      async () => {
+        const name = encodeURIComponent(gameName);
+        const tag = encodeURIComponent(tagLine);
+        const raw = await this.http.get<RiotAccountRaw>(
+          regionalRouteOf(platform),
+          `/riot/account/v1/accounts/by-riot-id/${name}/${tag}`,
+        );
+
+        return raw && { puuid: raw.puuid, gameName: raw.gameName, tagLine: raw.tagLine };
+      },
+    );
   }
 
   async getMatch(matchId: string): Promise<MatchInterface> {

@@ -28,6 +28,11 @@ export class RiotHttpService {
     ]);
   }
 
+  /** Vrai si la clé a de la marge : les appels facultatifs (essais de tags, icône) s'arrêtent sinon. */
+  canSpare(): boolean {
+    return this.limiter.pending < 5 && this.limiter.retryAfterSeconds <= 2;
+  }
+
   /** `host` : une route régionale (`europe`) ou une plateforme (`euw1`). */
   async get<T>(host: string, path: string): Promise<T | null> {
     const apiKey = this.config.get<string>('RIOT_API_KEY');

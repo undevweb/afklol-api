@@ -1,6 +1,7 @@
 import { MatchHistoryService } from './MatchHistoryService';
 import { RiotCacheService } from './RiotCacheService';
 import { RiotHttpService } from './RiotHttpService';
+import { RiotAccountService } from './RiotAccountService';
 import { PlatformEnum } from '../Enum/PlatformEnum';
 
 /** Un cache qui ne garde rien : chaque appel va jusqu'au chargeur. */
@@ -25,12 +26,21 @@ const match = (id: string, puuid: string) => ({
 
 describe('MatchHistoryService', () => {
   const get = jest.fn();
+  const canSpare = jest.fn();
+  const record = jest.fn();
+  const knownTags = jest.fn();
   const service = new MatchHistoryService(
-    { get } as unknown as RiotHttpService,
+    { get, canSpare } as unknown as RiotHttpService,
     noCache as unknown as RiotCacheService,
+    { record, knownTags } as unknown as RiotAccountService,
   );
 
-  beforeEach(() => get.mockReset());
+  beforeEach(() => {
+    get.mockReset();
+    canSpare.mockReset().mockReturnValue(true);
+    record.mockReset().mockResolvedValue(undefined);
+    knownTags.mockReset().mockResolvedValue([]);
+  });
 
   it('résout le Riot ID, liste les parties et les résume', async () => {
     get.mockImplementation((_host: string, path: string) => {
@@ -64,8 +74,84 @@ describe('MatchHistoryService', () => {
   });
 
   it('refuse un Riot ID mal formé sans appeler Riot', async () => {
-    await expect(service.getHistory(PlatformEnum.EUW1, 'sans-tag', 0, 10)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getHistory(PlatformEnum.EUW1, 'Nom#', 0, 10)).rejects.toMatchObject({ status: 400 });
+    await expect(service.getHistory(PlatformEnum.EUW1, 'ab', 0, 10)).rejects.toMatchObject({ status: 400 });
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it('enregistre le compte trouvé (première page seulement)', async () => {
+    get.mockImplementation((_host: string, path: string) =>
+      Promise.resolve(path.includes('by-riot-id') ? { puuid: 'p1', gameName: 'Moi', tagLine: 'EUW' } : []),
+    );
+
+    await service.getHistory(PlatformEnum.EUW1, 'Moi#EUW', 0, 10);
+    await service.getHistory(PlatformEnum.EUW1, 'Moi#EUW', 10, 10);
+
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({ puuid: 'p1', gameName: 'Moi', tagLine: 'EUW' }, PlatformEnum.EUW1);
+  });
+
+  describe('pseudo seul (sans #)', () => {
+    const accountFor = (tags: string[]) => (_host: string, path: string) => {
+      const tag = path.split('/').pop() as string;
+
+      if (path.includes('by-riot-id')) {
+        return Promise.resolve(tags.includes(tag) ? { puuid: 'p1', gameName: 'Moi', tagLine: tag } : null);
+      }
+
+      return Promise.resolve([]);
+    };
+
+    it("essaie le tag par défaut de la région d'abord", async () => {
+      get.mockImplementation(accountFor(['EUW']));
+
+      const history = await service.getHistory(PlatformEnum.EUW1, 'Moi', 0, 10);
+
+      expect(history.account.tagLine).toBe('EUW');
+      expect(get).toHaveBeenNthCalledWith(1, 'europe', '/riot/account/v1/accounts/by-riot-id/Moi/EUW');
+    });
+
+    it("essaie d'abord les tags déjà vus pour ce pseudo, puis les tags courants", async () => {
+      knownTags.mockResolvedValue(['0001']);
+      get.mockImplementation(accountFor(['EUW1']));
+
+      const history = await service.getHistory(PlatformEnum.EUW1, 'Moi', 0, 10);
+      const paths = (get.mock.calls as [string, string][]).map(([, path]) => path);
+      const tried = paths.filter((path) => path.includes('by-riot-id')).map((path) => path.split('/').pop());
+
+      expect(tried).toEqual(['0001', 'EUW', 'EUW1']);
+      expect(history.account.tagLine).toBe('EUW1');
+    });
+
+    it('rend TAG_REQUIRED (404) après au plus 4 essais', async () => {
+      get.mockResolvedValue(null);
+
+      await expect(service.getHistory(PlatformEnum.EUW1, 'Moi', 0, 10)).rejects.toMatchObject({
+        status: 404,
+        response: { message: 'TAG_REQUIRED' },
+      });
+      expect(get).toHaveBeenCalledTimes(3);
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it("s'arrête dès que la clé Riot n'a plus de marge (jamais le premier essai)", async () => {
+      get.mockResolvedValue(null);
+      canSpare.mockReturnValue(false);
+
+      await expect(service.getHistory(PlatformEnum.EUW1, 'Moi', 0, 10)).rejects.toMatchObject({
+        response: { message: 'TAG_REQUIRED' },
+      });
+      expect(get).toHaveBeenCalledTimes(1);
+    });
+
+    it('un Riot ID complet inconnu reste PLAYER_NOT_FOUND et ne devine rien', async () => {
+      get.mockResolvedValue(null);
+
+      await expect(service.getHistory(PlatformEnum.EUW1, 'Moi#ZZZ', 0, 10)).rejects.toMatchObject({
+        response: { message: 'PLAYER_NOT_FOUND' },
+      });
+      expect(get).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('refuse un identifiant de partie inventé (jamais transmis à Riot)', async () => {
