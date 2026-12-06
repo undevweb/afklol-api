@@ -114,8 +114,31 @@ describe('compositions : import et routes (Postgres réel)', () => {
     expect(english.plan).toMatch(/^Five tiny champions/);
     expect(english.members[0].name).toBe('kled (en)');
 
-    // L'allemand n'existe pas : retombe sur le français.
-    expect((await list('?lang=de')).find((c) => c.slug === 'team-yordle')!.name).toBe('Team Yordle');
+    for (const [lang, start] of [
+      ['es', 'Cinco campeones'],
+      ['it', 'Cinque piccoli'],
+      ['de', 'Fünf winzige'],
+    ]) {
+      const found = (await list(`?lang=${lang}`)).find((c) => c.slug === 'team-yordle')!;
+
+      expect(found.plan.startsWith(start)).toBe(true);
+    }
+  });
+
+  it('complète les langues manquantes d’une composition existante sans toucher à ses textes', async () => {
+    const repository = db.dataSource.getRepository(CompositionEntity);
+    const yordle = (await repository.findOne({ where: { slug: 'team-yordle' }, relations: { translations: true } }))!;
+
+    yordle.translations = yordle
+      .translations!.filter((translation) => translation.locale !== LocaleEnum.DE)
+      .map((translation) =>
+        Object.assign(translation, translation.locale === LocaleEnum.FR ? { name: 'Modifié' } : {}),
+      );
+    await repository.save(yordle);
+
+    expect(await seed.seed()).toBe(0);
+    expect((await list()).find((c) => c.slug === 'team-yordle')!.name).toBe('Modifié');
+    expect((await list('?lang=de')).find((c) => c.slug === 'team-yordle')!.plan).toMatch(/^Fünf winzige/);
   });
 
   it('filtre par région ou peuple et refuse un filtre ou une langue invalides', async () => {

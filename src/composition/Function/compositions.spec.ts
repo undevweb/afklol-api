@@ -1,9 +1,10 @@
-import { LocaleEnum } from '../../champion/Enum/LocaleEnum';
+import { LOCALES, LocaleEnum } from '../../champion/Enum/LocaleEnum';
 import { ChampionInterface } from '../../champion/Interface/ChampionInterface';
 import { COMPOSITION_ROLES, CompositionRoleEnum } from '../Enum/CompositionRoleEnum';
 import { CompositionSeedService } from '../Service/CompositionSeedService';
 import { localizeComposition } from './compositionLocalizer';
 import { DEFAULT_COMPOSITIONS } from './defaultCompositions';
+import { allTextsOf } from './defaultCompositionTexts';
 import { picksErrors } from './validatePicks';
 
 describe('compositions par défaut', () => {
@@ -19,10 +20,10 @@ describe('compositions par défaut', () => {
     }
   });
 
-  it('ont tous leurs textes en français et en anglais', () => {
+  it('ont tous leurs textes dans les cinq langues', () => {
     for (const composition of DEFAULT_COMPOSITIONS) {
-      for (const locale of [LocaleEnum.FR, LocaleEnum.EN]) {
-        const text = composition.texts[locale];
+      for (const locale of LOCALES) {
+        const text = allTextsOf(composition)[locale];
 
         expect(text?.name).toBeTruthy();
         expect(text?.plan.length).toBeGreaterThan(40);

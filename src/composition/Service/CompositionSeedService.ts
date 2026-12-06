@@ -1,13 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { LocaleEnum } from '../../champion/Enum/LocaleEnum';
 import { ChampionEntity } from '../../champion/Database/Entity/ChampionEntity';
 import { ddragonIdFromAvatar } from '../../champion/Function/universeMapper';
 import { CompositionEntity } from '../Database/Entity/CompositionEntity';
 import { CompositionTranslationEntity } from '../Database/Entity/CompositionTranslationEntity';
 import { COMPOSITION_ROLES } from '../Enum/CompositionRoleEnum';
 import { DEFAULT_COMPOSITIONS, DefaultComposition } from '../Function/defaultCompositions';
+import { allTextsOf } from '../Function/defaultCompositionTexts';
 
-/** Insère les compositions fournies avec le site (commande `champions compositions`) ; n'écrase jamais l'existant. */
+/**
+ * Insère les compositions fournies avec le site (commande `champions compositions`). N'écrase jamais l'existant : une
+ * composition déjà en base ne reçoit que les langues qui lui manquent.
+ */
 @Injectable()
 export class CompositionSeedService {
   constructor(@Inject('DATA_SOURCE') private readonly dataSource: DataSource) {}
@@ -44,13 +49,36 @@ export class CompositionSeedService {
       champions.map((champion): [string, number] => [ddragonIdFromAvatar(champion.avatar ?? ''), champion.key!]),
     );
     const repository = this.dataSource.getRepository(CompositionEntity);
-    const existing = new Set(
-      (await repository.find({ select: { slug: true } })).map((composition) => composition.slug),
+    const existing = new Map(
+      (await repository.find({ relations: { translations: true } })).map((composition) => [
+        composition.slug,
+        composition,
+      ]),
     );
     let added = 0;
+    let completed = 0;
 
     for (const [index, composition] of DEFAULT_COMPOSITIONS.entries()) {
-      if (existing.has(composition.slug)) {
+      const current = existing.get(composition.slug);
+
+      if (current) {
+        const known = new Set((current.translations ?? []).map((translation) => translation.locale));
+        const missing = Object.entries(allTextsOf(composition)).filter(([locale]) => !known.has(locale as LocaleEnum));
+
+        if (missing.length > 0) {
+          await repository.save(
+            Object.assign(current, {
+              translations: [
+                ...(current.translations ?? []),
+                ...missing.map(([locale, text]) =>
+                  Object.assign(new CompositionTranslationEntity(), { locale, ...text }),
+                ),
+              ],
+            }),
+          );
+          completed++;
+        }
+
         continue;
       }
 
@@ -62,7 +90,7 @@ export class CompositionSeedService {
           order: index,
           published: true,
           picks: CompositionSeedService.resolvePicks(composition, keysByDdragonId),
-          translations: Object.entries(composition.texts).map(([locale, text]) =>
+          translations: Object.entries(allTextsOf(composition)).map(([locale, text]) =>
             Object.assign(new CompositionTranslationEntity(), { locale, ...text }),
           ),
         }),
@@ -70,7 +98,10 @@ export class CompositionSeedService {
       added++;
     }
 
-    log(`${added} compositions ajoutées (${DEFAULT_COMPOSITIONS.length - added} déjà présentes).`);
+    log(
+      `${added} compositions ajoutées, ${completed} complétées en langues ` +
+        `(${DEFAULT_COMPOSITIONS.length - added - completed} inchangées).`,
+    );
 
     return added;
   }
