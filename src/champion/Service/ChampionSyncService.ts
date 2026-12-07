@@ -26,6 +26,7 @@ import { championStatsFromRiot } from '../Function/championStatsMapper';
 import { mergeTranslation } from '../Function/translationMerger';
 import { affiliationFromUniverse, ddragonIdFromAvatar, ddragonIdFromSlug } from '../Function/universeMapper';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
+import { CommunityDragonService } from './CommunityDragonService';
 import { UniverseApiService } from './UniverseApiService';
 
 /** Importe le catalogue (champions, stats, objets) depuis Data Dragon et la rotation gratuite depuis l'API Riot. */
@@ -34,6 +35,7 @@ export class ChampionSyncService {
   constructor(
     private readonly riot: RiotApiService,
     private readonly universe: UniverseApiService,
+    private readonly communityDragon: CommunityDragonService,
     private readonly championRepository: ChampionRepository,
     private readonly versionRepository: VersionRepository,
     @Inject('DATA_SOURCE') private readonly dataSource: DataSource,
@@ -72,17 +74,16 @@ export class ChampionSyncService {
     }
 
     // Chaque import de champion réécrit ses stats : toutes les langues importées d'un coup = stats à jour.
-    if (!version.statsImported && missing.length === LOCALES.length) {
-      version.statsImported = true;
-      await this.versionRepository.save(version);
-    }
-
     if (!version.statsImported) {
-      const count = await this.updateStats(latest);
+      if (missing.length === LOCALES.length) {
+        log(`Stats de base importées avec les champions (version ${latest}).`);
+      } else {
+        log(`Stats de base de ${await this.updateStats(latest)} champions importées (version ${latest}).`);
+      }
 
+      await this.completeAttackDamagePerLevel(latest, log);
       version.statsImported = true;
       await this.versionRepository.save(version);
-      log(`Stats de base de ${count} champions importées (version ${latest}).`);
     }
 
     const items = await this.updateItems(version, latest, log);
@@ -92,6 +93,36 @@ export class ChampionSyncService {
     }
 
     return imported;
+  }
+
+  /**
+   * Data Dragon donne 0 d'attaque par niveau à presque tous les champions : on lit la vraie valeur chez CommunityDragon
+   * (source communautaire non officielle), un fichier par champion, un à la fois. Un échec garde la valeur de Data
+   * Dragon et se journalise, sans faire échouer l'import.
+   */
+  private async completeAttackDamagePerLevel(version: string, log: (message: string) => void): Promise<void> {
+    const repository = this.dataSource.getRepository(ChampionEntity);
+    const champions = (await repository.find({ select: { id: true, key: true, avatar: true, stats: true } })).filter(
+      (champion) => champion.stats && champion.stats.attackdamageperlevel === 0,
+    );
+    let completed = 0;
+
+    for (const champion of champions) {
+      const ddragonId = ddragonIdFromAvatar(champion.avatar ?? '');
+
+      try {
+        const value = await this.communityDragon.fetchAttackDamagePerLevel(version, ddragonId);
+
+        if (value !== null && value > 0) {
+          await repository.update({ id: champion.id }, { stats: { ...champion.stats!, attackdamageperlevel: value } });
+          completed++;
+        }
+      } catch (error) {
+        log(`Attaque par niveau de ${ddragonId} gardée à la valeur de Data Dragon : ${(error as Error).message}`);
+      }
+    }
+
+    log(`Attaque par niveau complétée pour ${completed} champions sur ${champions.length} (CommunityDragon).`);
   }
 
   /** Réécrit les stats de base des champions d'après Data Dragon (une seule langue : elles n'en dépendent pas). */

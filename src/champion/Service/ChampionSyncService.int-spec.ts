@@ -19,6 +19,7 @@ import { ItemEntity } from '../Database/Entity/ItemEntity';
 import { ItemController } from '../Api/Controller/ItemController';
 import { ChampionSyncService } from './ChampionSyncService';
 import { RiotApiService, RiotChampionData, RiotItemData } from './RiotApiService';
+import { CommunityDragonService } from './CommunityDragonService';
 import { UniverseApiService } from './UniverseApiService';
 
 const champion = (lang: string): RiotChampionData => ({
@@ -104,6 +105,11 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
     },
   } as unknown as RiotApiService;
 
+  const communityDragon = {
+    fetchAttackDamagePerLevel: (_version: string, apiName: string) =>
+      apiName === 'ahri' ? Promise.resolve(5) : Promise.reject(new Error('indisponible')),
+  } as unknown as CommunityDragonService;
+
   const universe = {
     fetchSlugs: () => Promise.resolve(['ahri', 'norra']),
     fetchChampion: () =>
@@ -138,7 +144,14 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
 
     const itemRepository = new ItemRepository(db.dataSource.getRepository(ItemEntity));
 
-    sync = new ChampionSyncService(riot, universe, championRepository, versionRepository, db.dataSource);
+    sync = new ChampionSyncService(
+      riot,
+      universe,
+      communityDragon,
+      championRepository,
+      versionRepository,
+      db.dataSource,
+    );
 
     const module = await Test.createTestingModule({
       controllers: [ChampionController, ItemController],
@@ -200,7 +213,7 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
       `SELECT "stats" FROM "${db.schema}"."champion" WHERE "key" = 103`,
     );
 
-    expect(row.stats).toMatchObject({ hp: 590, hpperlevel: 104, attackspeed: 0.668, mp: 0 });
+    expect(row.stats).toMatchObject({ hp: 590, hpperlevel: 104, attackspeed: 0.668, mp: 0, attackdamageperlevel: 5 });
   });
 
   it('est idempotent : une version à jour (toutes langues) ne refait rien', async () => {
