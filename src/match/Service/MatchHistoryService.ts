@@ -5,7 +5,7 @@ import { RiotAccountService } from './RiotAccountService';
 import { candidateTags, MAX_TAG_GUESSES, parseGameName } from '../Function/riotIdGuess';
 import { PlatformEnum } from '../Enum/PlatformEnum';
 import { parseRiotId, platformOfMatchId, regionalRouteOf } from '../Function/platform';
-import { mapMatch, summarizeMatch } from '../Function/matchMapper';
+import { CUSTOM_QUEUE_ID, mapMatch, summarizeMatch } from '../Function/matchMapper';
 import { mapTimeline } from '../Function/timelineMapper';
 import { RiotException, riotNotFound } from '../Exception/RiotException';
 import { MatchHistoryInterface, MatchInterface, RiotAccountInterface } from '../Interface/MatchInterface';
@@ -59,7 +59,7 @@ export class MatchHistoryService {
       start,
       hasMore: (ids ?? []).length === count,
       matches: matches.flatMap((match) => {
-        const summary = match && summarizeMatch(match, account.puuid);
+        const summary = match && match.queueId !== CUSTOM_QUEUE_ID && summarizeMatch(match, account.puuid);
 
         return summary ? [summary] : [];
       }),
@@ -134,7 +134,7 @@ export class MatchHistoryService {
   async getMatch(matchId: string): Promise<MatchInterface> {
     const match = await this.findMatch(matchId);
 
-    if (!match) {
+    if (!match || match.queueId === CUSTOM_QUEUE_ID) {
       throw riotNotFound('MATCH_NOT_FOUND');
     }
 
@@ -143,6 +143,12 @@ export class MatchHistoryService {
 
   async getTimeline(matchId: string): Promise<TimelineInterface> {
     const platform = this.platformOf(matchId);
+    const match = await this.findMatch(matchId);
+
+    if (match?.queueId === CUSTOM_QUEUE_ID) {
+      throw riotNotFound('TIMELINE_NOT_FOUND');
+    }
+
     const timeline = await this.cache.remember<TimelineInterface>(
       `timeline:${TIMELINE_FORMAT}:${matchId}`,
       null,
