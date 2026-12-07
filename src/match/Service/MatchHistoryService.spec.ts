@@ -64,6 +64,28 @@ describe('MatchHistoryService', () => {
     expect(history.account.puuid).toBe('p1');
   });
 
+  it('ne montre jamais les parties personnalisées (file 0), ni leur détail ni leur timeline', async () => {
+    const custom = match('EUW1_33333', 'p1');
+    custom.info.queueId = 0;
+    get.mockImplementation((_host: string, path: string) => {
+      if (path.includes('by-riot-id')) {
+        return Promise.resolve({ puuid: 'p1', gameName: 'Moi', tagLine: 'EUW' });
+      }
+
+      if (path.includes('/ids')) {
+        return Promise.resolve(['EUW1_11111', 'EUW1_33333']);
+      }
+
+      return Promise.resolve(path.endsWith('EUW1_33333') ? custom : match(path.split('/').pop() as string, 'p1'));
+    });
+
+    const history = await service.getHistory(PlatformEnum.EUW1, 'Moi#EUW', 0, 2);
+
+    expect(history.matches.map((m) => m.matchId)).toEqual(['EUW1_11111']);
+    await expect(service.getMatch('EUW1_33333')).rejects.toMatchObject({ status: 404 });
+    await expect(service.getTimeline('EUW1_33333')).rejects.toMatchObject({ status: 404 });
+  });
+
   it('signale un joueur inconnu (404)', async () => {
     get.mockResolvedValue(null);
 

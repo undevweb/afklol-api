@@ -99,6 +99,9 @@ export function mapMatch(raw: RiotMatchRaw): MatchInterface {
   };
 }
 
+/** File des parties personnalisées (custom) : Riot interdit d'en afficher l'historique sans accord du joueur. */
+export const CUSTOM_QUEUE_ID = 0;
+
 /** La ligne d'historique d'une partie pour un joueur ; null si ce joueur n'y figure pas. */
 export function summarizeMatch(match: MatchInterface, puuid: string): MatchSummaryInterface | null {
   const player = match.participants.find((participant) => participant.puuid === puuid);
