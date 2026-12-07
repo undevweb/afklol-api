@@ -15,6 +15,21 @@ export interface RiotChampionData {
   skins: { id: string; num: number; name: string; parentSkin?: number }[];
   spells: { name: string; description: string; image: { full: string } }[];
   passive: { name: string; description: string; image: { full: string } };
+  stats: Record<string, number>;
+}
+
+/** Un objet tel que Data Dragon (`item.json`) le décrit (seulement les champs que l'application lit). */
+export interface RiotItemData {
+  name: string;
+  description: string;
+  plaintext?: string;
+  image: { full: string };
+  gold: { base: number; total: number; sell: number; purchasable: boolean };
+  tags?: string[];
+  from?: string[];
+  into?: string[];
+  maps?: Record<string, boolean>;
+  requiredChampion?: string;
 }
 
 const VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
@@ -22,6 +37,8 @@ const CHAMPIONS_URL = (version: string, lang: string) =>
   `https://ddragon.leagueoflegends.com/cdn/${version}/data/${lang}/champion.json`;
 const CHAMPION_URL = (version: string, lang: string, id: string) =>
   `https://ddragon.leagueoflegends.com/cdn/${version}/data/${lang}/champion/${id}.json`;
+const ITEMS_URL = (version: string, lang: string) =>
+  `https://ddragon.leagueoflegends.com/cdn/${version}/data/${lang}/item.json`;
 const ROTATION_URL = 'https://euw1.api.riotgames.com/lol/platform/v3/champion-rotations';
 
 /** Data Dragon (catalogue, public) et l'API Riot (rotation gratuite, clé `RIOT_API_KEY`). */
@@ -46,6 +63,11 @@ export class RiotApiService {
     }
 
     return champions;
+  }
+
+  /** Tous les objets de Data Dragon dans la langue demandée (identifiant → données). */
+  async fetchItems(version: string, lang: string): Promise<Record<string, RiotItemData>> {
+    return (await this.get<{ data: Record<string, RiotItemData> }>(ITEMS_URL(version, lang))).data;
   }
 
   /** Les clés Riot des champions de la rotation gratuite. */

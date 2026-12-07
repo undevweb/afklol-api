@@ -31,6 +31,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'POST /auth/refresh': 'renouvelle le jeton d’accès à partir du cookie de rafraîchissement',
   'GET /champions': 'catalogue des champions : le contenu du site, lisible sans compte',
   'GET /champions/:key': 'fiche d’un champion : le contenu du site, lisible sans compte',
+  'GET /items': 'objets de la Faille de l’invocateur : le contenu du site, lisible sans compte',
   'GET /compositions': 'compositions amusantes : le contenu du site, lisible sans compte',
   'GET /matches/history': 'historique de parties d’un joueur LoL (Riot ID) : lisible sans compte',
   'GET /matches/static': 'noms et images Data Dragon (objets, sorts, runes) pour dessiner une partie',

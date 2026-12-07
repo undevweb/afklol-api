@@ -15,6 +15,14 @@ export class VersionEntity implements VersionInterface {
   @Column({ type: 'jsonb', default: () => "'[]'" })
   locales?: LocaleEnum[];
 
+  /** Les langues dont les objets sont déjà importés pour cette version. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  itemLocales?: LocaleEnum[];
+
+  /** Les stats de base des champions sont importées pour cette version. */
+  @Column({ default: false })
+  statsImported?: boolean;
+
   @CreateDateColumn()
   createdAt?: Date;
 }

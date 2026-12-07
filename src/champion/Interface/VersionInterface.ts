@@ -4,4 +4,6 @@ export interface VersionInterface {
   id?: string;
   name?: string;
   locales?: LocaleEnum[];
+  itemLocales?: LocaleEnum[];
+  statsImported?: boolean;
 }

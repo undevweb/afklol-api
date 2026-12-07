@@ -1,5 +1,6 @@
 import { Column, Entity, Index, OneToMany, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { ChampionInterface } from '../../Interface/ChampionInterface';
+import { ChampionStatsInterface } from '../../Interface/ChampionStatsInterface';
 import { ChampionInfoEntity } from './ChampionInfoEntity';
 import { SkinEntity } from './SkinEntity';
 import { ChampionTranslationEntity } from './ChampionTranslationEntity';
@@ -37,6 +38,10 @@ export class ChampionEntity implements ChampionInterface {
   /** Classes de la page Univers (`mage`, `assassin`, `tank`...). */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   classes?: string[];
+
+  /** Stats de base de Data Dragon (identiques dans toutes les langues), `null` avant leur import. */
+  @Column({ type: 'jsonb', nullable: true })
+  stats?: ChampionStatsInterface | null;
 
   /** Dans la rotation gratuite de la semaine (mis à jour par `champions free`). */
   @Column({ default: false })

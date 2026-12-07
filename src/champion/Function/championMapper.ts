@@ -5,6 +5,7 @@ import { ChampionTranslationInterface } from '../Interface/ChampionTranslationIn
 import { ChromaInterface } from '../Interface/ChromaInterface';
 import { SkinInterface } from '../Interface/SkinInterface';
 import { SpellInterface } from '../Interface/SpellInterface';
+import { championStatsFromRiot } from './championStatsMapper';
 import { RiotChampionData } from '../Service/RiotApiService';
 
 const AVATAR_URL = (version: string, id: string) =>
@@ -22,7 +23,7 @@ const ACTIVE_SLOTS = [SpellSlotEnum.Q, SpellSlotEnum.W, SpellSlotEnum.E, SpellSl
 
 /** Les champs communs à toutes les langues d'un champion (les prix, lignes et rotation sont gérés à part). */
 export function championFromRiot(data: RiotChampionData, version: string): ChampionInterface {
-  return { key: Number(data.key), avatar: AVATAR_URL(version, data.id) };
+  return { key: Number(data.key), avatar: AVATAR_URL(version, data.id), stats: championStatsFromRiot(data) };
 }
 
 /** Les textes d'un champion dans la langue `locale` (celle dans laquelle `data` a été téléchargé). */

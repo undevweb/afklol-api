@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In, Not } from 'typeorm';
 import { ChampionEntity } from '../Database/Entity/ChampionEntity';
 import { ChampionInfoEntity } from '../Database/Entity/ChampionInfoEntity';
 import { ChampionTranslationEntity } from '../Database/Entity/ChampionTranslationEntity';
+import { ItemEntity } from '../Database/Entity/ItemEntity';
+import { ItemTranslationEntity } from '../Database/Entity/ItemTranslationEntity';
 import { ChromaEntity } from '../Database/Entity/ChromaEntity';
 import { ChromaTranslationEntity } from '../Database/Entity/ChromaTranslationEntity';
 import { SkinEntity } from '../Database/Entity/SkinEntity';
@@ -10,6 +12,7 @@ import { SkinTranslationEntity } from '../Database/Entity/SkinTranslationEntity'
 import { SpellEntity } from '../Database/Entity/SpellEntity';
 import { SpellTranslationEntity } from '../Database/Entity/SpellTranslationEntity';
 import { ChampionRepository } from '../Database/Repository/ChampionRepository';
+import { VersionEntity } from '../Database/Entity/VersionEntity';
 import { VersionRepository } from '../Database/Repository/VersionRepository';
 import { DATA_DRAGON_LANG, LOCALES, LocaleEnum } from '../Enum/LocaleEnum';
 import {
@@ -18,12 +21,14 @@ import {
   skinsFromRiot,
   spellsFromRiot,
 } from '../Function/championMapper';
+import { itemFromRiot, itemTranslationFromRiot, summonersRiftItems } from '../Function/itemMapper';
+import { championStatsFromRiot } from '../Function/championStatsMapper';
 import { mergeTranslation } from '../Function/translationMerger';
 import { affiliationFromUniverse, ddragonIdFromAvatar, ddragonIdFromSlug } from '../Function/universeMapper';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
 import { UniverseApiService } from './UniverseApiService';
 
-/** Importe le catalogue depuis Data Dragon et la rotation gratuite depuis l'API Riot (commande `champions`). */
+/** Importe le catalogue (champions, stats, objets) depuis Data Dragon et la rotation gratuite depuis l'API Riot. */
 @Injectable()
 export class ChampionSyncService {
   constructor(
@@ -36,7 +41,8 @@ export class ChampionSyncService {
 
   /**
    * Importe le catalogue dans toutes les langues si Riot a publié une version que nous n'avons pas, ou s'il manque
-   * des langues pour la dernière version ; rend le nombre de champions importés (0 si tout était à jour).
+   * des langues (champions ou objets) ou les stats de base pour la dernière version ; rend le nombre de champions
+   * importés (0 si les champions étaient à jour). Rien n'est téléchargé quand tout est à jour.
    */
   async update(log: (message: string) => void = () => undefined): Promise<number> {
     const latest = await this.riot.fetchLatestVersion();
@@ -44,14 +50,10 @@ export class ChampionSyncService {
     const version =
       known?.name === latest
         ? known
-        : await this.versionRepository.save(this.versionRepository.createEntity({ name: latest, locales: [] }));
+        : await this.versionRepository.save(
+            this.versionRepository.createEntity({ name: latest, locales: [], itemLocales: [], statsImported: false }),
+          );
     const missing = LOCALES.filter((locale) => !version.locales?.includes(locale));
-
-    if (missing.length === 0) {
-      log(`Déjà à jour (version ${latest}, langues : ${LOCALES.join(', ')}).`);
-
-      return 0;
-    }
 
     let imported = 0;
 
@@ -69,7 +71,86 @@ export class ChampionSyncService {
       log(`${champions.length} champions importés en ${locale} (version ${latest}).`);
     }
 
+    // Chaque import de champion réécrit ses stats : toutes les langues importées d'un coup = stats à jour.
+    if (!version.statsImported && missing.length === LOCALES.length) {
+      version.statsImported = true;
+      await this.versionRepository.save(version);
+    }
+
+    if (!version.statsImported) {
+      const count = await this.updateStats(latest);
+
+      version.statsImported = true;
+      await this.versionRepository.save(version);
+      log(`Stats de base de ${count} champions importées (version ${latest}).`);
+    }
+
+    const items = await this.updateItems(version, latest, log);
+
+    if (missing.length === 0 && items === 0) {
+      log(`Déjà à jour (version ${latest}, langues : ${LOCALES.join(', ')}).`);
+    }
+
     return imported;
+  }
+
+  /** Réécrit les stats de base des champions d'après Data Dragon (une seule langue : elles n'en dépendent pas). */
+  private async updateStats(version: string): Promise<number> {
+    const repository = this.dataSource.getRepository(ChampionEntity);
+    const champions = await this.riot.fetchChampions(version, DATA_DRAGON_LANG[LocaleEnum.EN]);
+
+    for (const data of champions) {
+      await repository.update({ key: Number(data.key) }, { stats: championStatsFromRiot(data) });
+    }
+
+    return champions.length;
+  }
+
+  /**
+   * Importe les objets de la Faille de l'invocateur dans les langues qui manquent pour cette version (upsert par clé
+   * Riot) et supprime ceux que Riot a retirés. Rend le nombre d'objets lus (0 si tout était à jour).
+   */
+  private async updateItems(version: VersionEntity, latest: string, log: (message: string) => void): Promise<number> {
+    const missing = LOCALES.filter((locale) => !version.itemLocales?.includes(locale));
+
+    if (missing.length === 0) {
+      return 0;
+    }
+
+    // Les stats chiffrées se lisent dans la description anglaise : les données communes viennent toujours de l'anglais.
+    const english = await this.riot.fetchItems(latest, DATA_DRAGON_LANG[LocaleEnum.EN]);
+    const repository = this.dataSource.getRepository(ItemEntity);
+    const keys = summonersRiftItems(english).map(([id]) => Number(id));
+
+    for (const locale of missing) {
+      const data = locale === LocaleEnum.EN ? english : await this.riot.fetchItems(latest, DATA_DRAGON_LANG[locale]);
+      const existing = new Map(
+        (await repository.find({ relations: { translations: true } })).map((item) => [item.key, item]),
+      );
+      const entities = summonersRiftItems(data).map(([id, item]) => {
+        const entity = existing.get(Number(id)) ?? new ItemEntity();
+
+        Object.assign(entity, itemFromRiot(id, english[id] ?? item, latest));
+        entity.translations = mergeTranslation(
+          entity.translations,
+          itemTranslationFromRiot(item, locale),
+          () => new ItemTranslationEntity(),
+        );
+
+        return entity;
+      });
+
+      await repository.save(entities, { chunk: 100 });
+      version.itemLocales = [...(version.itemLocales ?? []), locale];
+      await this.versionRepository.save(version);
+      log(`${entities.length} objets importés en ${locale} (version ${latest}).`);
+    }
+
+    if (keys.length > 0) {
+      await repository.delete({ key: Not(In(keys)) });
+    }
+
+    return keys.length;
   }
 
   /**
