@@ -20,8 +20,21 @@ describe('spellDamageFromCommunityDragon', () => {
         { stat: 'ad', values: [0.6, 0.675, 0.75, 0.825, 0.9] },
       ],
     });
+    expect(damage?.components[0]).not.toHaveProperty('variantOf');
     expect(damage?.components[1].id).toBe('QEdgeDamage');
+    expect(damage?.components[1].variantOf).toBe('QDamage');
     expect(damage?.components[1].terms[0].values).toEqual([17.5, 43.75, 70, 96.25, 122.5]);
+  });
+
+  it('pas de variantOf quand la composante dont elle dérive n’est pas conservée', () => {
+    const { apiName, file, spell } = SPELL_FIXTURES.AatroxQ;
+    const { damage } = spellDamageFromCommunityDragon(file, apiName, {
+      ...spell,
+      tooltip: '<physicalDamage>{{ qedgedamage }}</physicalDamage>',
+    });
+
+    expect(damage?.components.map((component) => component.id)).toEqual(['QEdgeDamage']);
+    expect(damage?.components[0]).not.toHaveProperty('variantOf');
   });
 
   it('Annie Q : le ratio d’AP sans stat explicite est de l’AP, dégâts magiques', () => {
@@ -61,6 +74,7 @@ describe('spellDamageFromCommunityDragon', () => {
       { stat: null, values: [125, 250, 375] },
       { stat: 'bonusAd', values: [0.75, 0.75, 0.75] },
     ]);
+    expect(damage?.components[1].variantOf).toBe('Damage');
     expect(damage?.components[1].terms).toEqual([
       { stat: null, values: [250, 500, 750] },
       { stat: 'bonusAd', values: [1.5, 1.5, 1.5] },

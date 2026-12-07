@@ -369,6 +369,15 @@ export function spellDamageFromCommunityDragon(
     return { damage: null, reasons };
   }
 
+  for (const component of components) {
+    const parent = modifiedCalculationOf(component.id, ctx);
+    const kept = components.find((other) => other.id.toLowerCase() === parent?.toLowerCase());
+
+    if (kept && kept !== component) {
+      component.variantOf = kept.id;
+    }
+  }
+
   const hits = hitCount(ctx);
 
   if (hits !== null && components.length === 1) {
@@ -376,6 +385,13 @@ export function spellDamageFromCommunityDragon(
   }
 
   return { damage: { maxRank: spell.maxrank, components }, reasons };
+}
+
+/** La formule dont celle-ci est une version modifiée (`GameCalculationModified`), telle que le fichier l'écrit. */
+function modifiedCalculationOf(name: string, ctx: Context): string | null {
+  const value = ctx.calcs.get(name.toLowerCase())?.value;
+
+  return value?.__type === 'GameCalculationModified' ? (value.mModifiedGameCalculation as string) : null;
 }
 
 /** Le nombre de coups quand une formule `NumberOfStrikes`… existe et ne change pas avec le rang. */

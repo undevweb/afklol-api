@@ -32,6 +32,8 @@ export interface DamageComponentInterface {
   type: DamageType;
   /** La composante vaut la somme de ses termes. */
   terms: DamageTermInterface[];
+  /** `id` de la composante conservée dont celle-ci dérive (formule modifiée de Riot) : même frappe, pas à additionner. */
+  variantOf?: string;
   /** Nombre de coups quand la formule est par coup et que le nombre est connu. */
   hits?: number;
 }
