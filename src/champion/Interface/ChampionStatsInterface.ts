@@ -17,6 +17,7 @@ export interface ChampionStatsInterface {
   crit: number;
   critperlevel: number;
   attackdamage: number;
+  /** Data Dragon donne 0 : la valeur vient de CommunityDragon (source communautaire non officielle). */
   attackdamageperlevel: number;
   attackspeed: number;
   attackspeedperlevel: number;
