@@ -13,8 +13,12 @@ import { VersionRepository } from '../Database/Repository/VersionRepository';
 import { VersionEntity } from '../Database/Entity/VersionEntity';
 import { DATA_DRAGON_LANG, LOCALES } from '../Enum/LocaleEnum';
 import { ChampionManager } from '../Manager/ChampionManager';
+import { ItemManager } from '../Manager/ItemManager';
+import { ItemRepository } from '../Database/Repository/ItemRepository';
+import { ItemEntity } from '../Database/Entity/ItemEntity';
+import { ItemController } from '../Api/Controller/ItemController';
 import { ChampionSyncService } from './ChampionSyncService';
-import { RiotApiService, RiotChampionData } from './RiotApiService';
+import { RiotApiService, RiotChampionData, RiotItemData } from './RiotApiService';
 import { UniverseApiService } from './UniverseApiService';
 
 const champion = (lang: string): RiotChampionData => ({
@@ -27,6 +31,7 @@ const champion = (lang: string): RiotChampionData => ({
   allytips: [`allié ${lang}`],
   enemytips: [`ennemi ${lang}`],
   info: { attack: 3, defense: 4, magic: 8, difficulty: 5 },
+  stats: { hp: 590, hpperlevel: 104, attackspeed: 0.668, attackspeedperlevel: 2.2 },
   skins: [
     { id: '103000', num: 0, name: `default ${lang}` },
     { id: '103001', num: 1, name: `Dynastie ${lang}` },
@@ -38,6 +43,36 @@ const champion = (lang: string): RiotChampionData => ({
     description: `desc ${slot} ${lang}`,
     image: { full: `${slot}.png` },
   })),
+});
+
+const item = (lang: string): Record<string, RiotItemData> => ({
+  '3031': {
+    name: `Infinity Edge ${lang}`,
+    description:
+      '<mainText><stats><attention>75</attention> Attack Damage<br><attention>25%</attention> Critical Strike Chance' +
+      '<br><attention>30%</attention> Critical Strike Damage</stats></mainText>',
+    plaintext: `plain ${lang}`,
+    image: { full: '3031.png' },
+    gold: { base: 725, total: 3500, sell: 2450, purchasable: true },
+    tags: ['Damage'],
+    from: ['1038'],
+    maps: { '11': true, '12': true },
+  },
+  '1001': {
+    name: `Boots ${lang}`,
+    description: '<mainText><stats><attention>25</attention> Move Speed</stats></mainText>',
+    image: { full: '1001.png' },
+    gold: { base: 300, total: 300, sell: 210, purchasable: true },
+    into: ['3006'],
+    maps: { '11': true },
+  },
+  '9999': {
+    name: 'ARAM only',
+    description: '',
+    image: { full: '9999.png' },
+    gold: { base: 1, total: 1, sell: 1, purchasable: true },
+    maps: { '11': false, '12': true },
+  },
 });
 
 interface Body {
@@ -53,9 +88,15 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
   let sync: ChampionSyncService;
   let version = '16.23.1';
   const fetchedLangs: string[] = [];
+  const fetchedItemLangs: string[] = [];
 
   const riot = {
     fetchLatestVersion: () => Promise.resolve(version),
+    fetchItems: (_version: string, lang: string) => {
+      fetchedItemLangs.push(lang);
+
+      return Promise.resolve(item(lang));
+    },
     fetchChampions: (_version: string, lang: string) => {
       fetchedLangs.push(lang);
 
@@ -95,11 +136,17 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
     const championRepository = new ChampionRepository(db.dataSource.getRepository(ChampionEntity));
     const versionRepository = new VersionRepository(db.dataSource.getRepository(VersionEntity));
 
+    const itemRepository = new ItemRepository(db.dataSource.getRepository(ItemEntity));
+
     sync = new ChampionSyncService(riot, universe, championRepository, versionRepository, db.dataSource);
 
     const module = await Test.createTestingModule({
-      controllers: [ChampionController],
-      providers: [{ provide: ChampionManager, useValue: new ChampionManager(championRepository) }, WinstonLogger],
+      controllers: [ChampionController, ItemController],
+      providers: [
+        { provide: ChampionManager, useValue: new ChampionManager(championRepository) },
+        { provide: ItemManager, useValue: new ItemManager(itemRepository) },
+        WinstonLogger,
+      ],
     })
       .useMocker((token) => (token === WinstonLogger ? { log: jest.fn(), error: jest.fn() } : undefined))
       .compile();
@@ -130,11 +177,60 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
     });
   });
 
+  it('importe les objets de la Faille (carte 11 seulement) dans les cinq langues, stats lues en anglais', async () => {
+    expect(fetchedItemLangs.sort()).toEqual(['de_DE', 'en_US', 'es_ES', 'fr_FR', 'it_IT']);
+
+    const rows = await db.dataSource.query<{ key: number; stats: Record<string, number>; from: number[] }[]>(
+      `SELECT "key", "stats", "buildsFrom" AS "from" FROM "${db.schema}"."item" ORDER BY "key"`,
+    );
+
+    expect(rows.map((row) => row.key)).toEqual([1001, 3031]);
+    expect(rows[1].stats).toEqual({ attackDamage: 75, critChance: 25, critDamage: 30 });
+    expect(rows[1].from).toEqual([1038]);
+    expect(
+      Number(
+        (await db.dataSource.query<{ n: string }[]>(`SELECT count(*) AS n FROM "${db.schema}"."item_translation"`))[0]
+          .n,
+      ),
+    ).toBe(10);
+  });
+
+  it('range les stats de base du champion', async () => {
+    const [row] = await db.dataSource.query<{ stats: Record<string, number> }[]>(
+      `SELECT "stats" FROM "${db.schema}"."champion" WHERE "key" = 103`,
+    );
+
+    expect(row.stats).toMatchObject({ hp: 590, hpperlevel: 104, attackspeed: 0.668, mp: 0 });
+  });
+
   it('est idempotent : une version à jour (toutes langues) ne refait rien', async () => {
     fetchedLangs.length = 0;
+    fetchedItemLangs.length = 0;
 
     expect(await sync.update()).toBe(0);
     expect(fetchedLangs).toEqual([]);
+    expect(fetchedItemLangs).toEqual([]);
+  });
+
+  it('une version déjà importée rattrape objets et stats sans retélécharger les champions', async () => {
+    const versionRepo = db.dataSource.getRepository(VersionEntity);
+    const latest = await versionRepo.findOneOrFail({ where: { name: '16.23.1' } });
+
+    await versionRepo.update(latest.id!, { itemLocales: ['fr'] as never, statsImported: false });
+    await db.dataSource.query(`UPDATE "${db.schema}"."champion" SET "stats" = NULL`);
+    fetchedLangs.length = 0;
+    fetchedItemLangs.length = 0;
+
+    await sync.update();
+
+    expect(fetchedLangs).toEqual(['en_US']);
+    expect(fetchedItemLangs.sort()).toEqual(['de_DE', 'en_US', 'es_ES', 'it_IT']);
+    expect((await db.dataSource.query<{ n: string }[]>(`SELECT count(*) AS n FROM "${db.schema}"."item"`))[0].n).toBe(
+      '2',
+    );
+    expect(
+      (await db.dataSource.query<{ stats: unknown }[]>(`SELECT "stats" FROM "${db.schema}"."champion"`))[0].stats,
+    ).not.toBeNull();
   });
 
   it('une nouvelle version met à jour les textes sans doublon ni écrasement des prix, lignes, vidéos', async () => {
@@ -221,6 +317,29 @@ describe('import multilingue + routes publiques (Postgres réel)', () => {
         });
         expect(body.info).toMatchObject({ attack: 3 });
       }
+    });
+
+    it('la fiche porte les stats de base', async () => {
+      const { body } = await get('/champions/103');
+
+      expect(body).toMatchObject({ stats: { hp: 590, hpperlevel: 104 } });
+    });
+
+    it('GET /items rend les objets de la Faille dans la langue demandée, triés par nom', async () => {
+      const response = await http().get('/items?lang=en');
+      const list = response.body as { key: number; name: string; gold: unknown; from: number[]; stats: unknown }[];
+
+      expect(response.status).toBe(200);
+      expect(list.map((entry) => entry.name)).toEqual(['Boots en_US', 'Infinity Edge en_US']);
+      expect(list[1]).toMatchObject({
+        key: 3031,
+        gold: { base: 725, total: 3500, sell: 2450 },
+        from: [1038],
+        stats: { attackDamage: 75 },
+        purchasable: true,
+      });
+      expect(list[1]).not.toHaveProperty('translations');
+      expect((await http().get('/items?lang=xx')).status).toBe(400);
     });
 
     it('sans ?lang, rend le français', async () => {

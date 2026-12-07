@@ -6,7 +6,7 @@ import { CompositionSeedService } from '../composition/Service/CompositionSeedSe
 /**
  * Importe les champions depuis Riot. Lancée à la main (ou par une tâche planifiée du serveur), jamais en HTTP.
  *
- *   pnpm run champions -- update      catalogue (Data Dragon) : rien à faire si la version est déjà importée
+ *   pnpm run champions -- update      champions, stats de base et objets (Data Dragon) : rien si la version est à jour
  *   pnpm run champions -- universe    régions, peuples et classes (page Univers de Riot), après `update`
  *   pnpm run champions -- compositions  ajoute les compositions fournies (sans toucher aux existantes)
  *   pnpm run champions -- free        rotation gratuite de la semaine (exige RIOT_API_KEY)

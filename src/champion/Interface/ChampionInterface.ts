@@ -1,3 +1,4 @@
+import { ChampionStatsInterface } from './ChampionStatsInterface';
 import { ChampionInfoInterface } from './ChampionInfoInterface';
 import { ChampionTranslationInterface } from './ChampionTranslationInterface';
 import { SkinInterface } from './SkinInterface';
@@ -25,6 +26,8 @@ export interface ChampionInterface {
   enemyTips?: string[];
   free?: boolean;
   info?: ChampionInfoInterface;
+  /** Stats de base (Data Dragon) ; `null` tant que l'import n'a pas eu lieu. */
+  stats?: ChampionStatsInterface | null;
   skins?: SkinInterface[];
   spells?: SpellInterface[];
   /** Les textes dans chaque langue (base) ; les réponses publiques les aplatissent dans `name`, `title`... */
