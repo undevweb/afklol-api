@@ -22,12 +22,17 @@ import {
   spellsFromRiot,
 } from '../Function/championMapper';
 import { itemFromRiot, itemTranslationFromRiot, summonersRiftItems } from '../Function/itemMapper';
+import { attackDamagePerLevelFromCommunityDragon } from '../Function/communityDragonMapper';
+import { spellDamageFromCommunityDragon } from '../Function/spellDamageMapper';
+import { SpellSlotEnum } from '../Enum/SpellSlotEnum';
 import { championStatsFromRiot } from '../Function/championStatsMapper';
 import { mergeTranslation } from '../Function/translationMerger';
 import { affiliationFromUniverse, ddragonIdFromAvatar, ddragonIdFromSlug } from '../Function/universeMapper';
 import { RiotApiService, RiotChampionData } from './RiotApiService';
 import { CommunityDragonService } from './CommunityDragonService';
 import { UniverseApiService } from './UniverseApiService';
+
+const ACTIVE_SLOTS = [SpellSlotEnum.Q, SpellSlotEnum.W, SpellSlotEnum.E, SpellSlotEnum.R];
 
 /** Importe le catalogue (champions, stats, objets) depuis Data Dragon et la rotation gratuite depuis l'API Riot. */
 @Injectable()
@@ -53,11 +58,18 @@ export class ChampionSyncService {
       known?.name === latest
         ? known
         : await this.versionRepository.save(
-            this.versionRepository.createEntity({ name: latest, locales: [], itemLocales: [], statsImported: false }),
+            this.versionRepository.createEntity({
+              name: latest,
+              locales: [],
+              itemLocales: [],
+              statsImported: false,
+              communityDragonImported: false,
+            }),
           );
     const missing = LOCALES.filter((locale) => !version.locales?.includes(locale));
 
     let imported = 0;
+    let englishChampions: RiotChampionData[] | undefined;
 
     for (const locale of missing) {
       const champions = await this.riot.fetchChampions(latest, DATA_DRAGON_LANG[locale]);
@@ -70,25 +82,46 @@ export class ChampionSyncService {
       version.locales = [...(version.locales ?? []), locale];
       await this.versionRepository.save(version);
       imported = champions.length;
+
+      if (locale === LocaleEnum.EN) {
+        englishChampions = champions;
+      }
+
       log(`${champions.length} champions importés en ${locale} (version ${latest}).`);
     }
 
     // Chaque import de champion réécrit ses stats : toutes les langues importées d'un coup = stats à jour.
+    let english = englishChampions;
+    const englishOf = async () => (english ??= await this.riot.fetchChampions(latest, DATA_DRAGON_LANG[LocaleEnum.EN]));
+
+    let worked = missing.length > 0;
+
     if (!version.statsImported) {
+      worked = true;
+
       if (missing.length === LOCALES.length) {
         log(`Stats de base importées avec les champions (version ${latest}).`);
       } else {
-        log(`Stats de base de ${await this.updateStats(latest)} champions importées (version ${latest}).`);
+        log(`Stats de base de ${await this.updateStats(await englishOf())} champions importées (version ${latest}).`);
       }
 
-      await this.completeAttackDamagePerLevel(latest, log);
       version.statsImported = true;
       await this.versionRepository.save(version);
     }
 
+    if (!version.communityDragonImported) {
+      worked = true;
+
+      // Un échec isolé garde les valeurs de Data Dragon et laisse l'étape à refaire au prochain lancement.
+      if (await this.importCommunityDragon(latest, await englishOf(), log)) {
+        version.communityDragonImported = true;
+        await this.versionRepository.save(version);
+      }
+    }
+
     const items = await this.updateItems(version, latest, log);
 
-    if (missing.length === 0 && items === 0) {
+    if (!worked && items === 0) {
       log(`Déjà à jour (version ${latest}, langues : ${LOCALES.join(', ')}).`);
     }
 
@@ -96,39 +129,76 @@ export class ChampionSyncService {
   }
 
   /**
-   * Data Dragon donne 0 d'attaque par niveau à presque tous les champions : on lit la vraie valeur chez CommunityDragon
-   * (source communautaire non officielle), un fichier par champion, un à la fois. Un échec garde la valeur de Data
-   * Dragon et se journalise, sans faire échouer l'import.
+   * Complète ce que Data Dragon n'a pas avec les fichiers de CommunityDragon (source communautaire non officielle), un
+   * fichier par champion, un à la fois : l'attaque par niveau (0 chez Data Dragon pour presque tous) et les dégâts des
+   * sorts. Un échec garde les valeurs en base et se journalise ; rend `true` si aucun champion n'a échoué.
    */
-  private async completeAttackDamagePerLevel(version: string, log: (message: string) => void): Promise<void> {
-    const repository = this.dataSource.getRepository(ChampionEntity);
-    const champions = (await repository.find({ select: { id: true, key: true, avatar: true, stats: true } })).filter(
-      (champion) => champion.stats && champion.stats.attackdamageperlevel === 0,
+  private async importCommunityDragon(
+    version: string,
+    champions: RiotChampionData[],
+    log: (message: string) => void,
+  ): Promise<boolean> {
+    const championRepository = this.dataSource.getRepository(ChampionEntity);
+    const spellRepository = this.dataSource.getRepository(SpellEntity);
+    const rows = new Map(
+      (await championRepository.find({ select: { id: true, key: true, stats: true } })).map((row) => [row.key, row]),
     );
+    const reasons = new Map<string, number>();
+    let failures = 0;
     let completed = 0;
+    let spells = 0;
+    let withDamage = 0;
 
-    for (const champion of champions) {
-      const ddragonId = ddragonIdFromAvatar(champion.avatar ?? '');
+    for (const data of champions) {
+      const row = rows.get(Number(data.key));
+      const apiName = data.id.toLowerCase();
+
+      if (!row) {
+        continue;
+      }
 
       try {
-        const value = await this.communityDragon.fetchAttackDamagePerLevel(version, ddragonId);
+        const file = await this.communityDragon.fetchCharacter(version, apiName);
 
-        if (value !== null && value > 0) {
-          await repository.update({ id: champion.id }, { stats: { ...champion.stats!, attackdamageperlevel: value } });
+        if (file === null) {
+          throw new Error('fichier introuvable');
+        }
+
+        const perLevel = attackDamagePerLevelFromCommunityDragon(file, apiName);
+
+        if (row.stats && row.stats.attackdamageperlevel === 0 && perLevel !== null && perLevel > 0) {
+          await championRepository.update({ id: row.id }, { stats: { ...row.stats, attackdamageperlevel: perLevel } });
           completed++;
         }
+
+        for (const [index, spell] of data.spells.slice(0, ACTIVE_SLOTS.length).entries()) {
+          const result = spellDamageFromCommunityDragon(file, apiName, spell);
+
+          await spellRepository.update({ championId: row.id, slot: ACTIVE_SLOTS[index] }, { damage: result.damage });
+          spells++;
+          withDamage += result.damage ? 1 : 0;
+          result.reasons.forEach((reason) => reasons.set(reason, (reasons.get(reason) ?? 0) + 1));
+        }
       } catch (error) {
-        log(`Attaque par niveau de ${ddragonId} gardée à la valeur de Data Dragon : ${(error as Error).message}`);
+        failures++;
+        log(`CommunityDragon : ${data.id} gardé tel quel (${(error as Error).message}).`);
       }
     }
 
-    log(`Attaque par niveau complétée pour ${completed} champions sur ${champions.length} (CommunityDragon).`);
+    log(
+      `Attaque par niveau complétée pour ${completed} champions ; dégâts lus pour ${withDamage} sorts sur ${spells}.`,
+    );
+
+    for (const [reason, count] of [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 15)) {
+      log(`  écarté (${count}) : ${reason}`);
+    }
+
+    return failures === 0;
   }
 
-  /** Réécrit les stats de base des champions d'après Data Dragon (une seule langue : elles n'en dépendent pas). */
-  private async updateStats(version: string): Promise<number> {
+  /** Réécrit les stats de base d'après les données Data Dragon (elles ne dépendent pas de la langue). */
+  private async updateStats(champions: RiotChampionData[]): Promise<number> {
     const repository = this.dataSource.getRepository(ChampionEntity);
-    const champions = await this.riot.fetchChampions(version, DATA_DRAGON_LANG[LocaleEnum.EN]);
 
     for (const data of champions) {
       await repository.update({ key: Number(data.key) }, { stats: championStatsFromRiot(data) });

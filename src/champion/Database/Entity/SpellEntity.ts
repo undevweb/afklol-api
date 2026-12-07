@@ -1,5 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { SpellSlotEnum } from '../../Enum/SpellSlotEnum';
+import type { SpellDamageInterface } from '../../Interface/SpellDamageInterface';
 import { SpellInterface } from '../../Interface/SpellInterface';
 import { ChampionEntity } from './ChampionEntity';
 import { SpellTranslationEntity } from './SpellTranslationEntity';
@@ -18,6 +19,10 @@ export class SpellEntity implements SpellInterface {
 
   @Column({ type: 'varchar', nullable: true })
   animation?: string | null;
+
+  /** Dégâts directs du sort (CommunityDragon), `null` s'il n'en a pas ou s'ils ne sont pas lisibles. */
+  @Column({ type: 'jsonb', nullable: true })
+  damage?: SpellDamageInterface | null;
 
   @OneToMany(() => SpellTranslationEntity, (translation) => translation.spell, { cascade: true })
   translations?: SpellTranslationEntity[];

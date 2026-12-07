@@ -23,6 +23,10 @@ export class VersionEntity implements VersionInterface {
   @Column({ default: false })
   statsImported?: boolean;
 
+  /** Les données de CommunityDragon (attaque par niveau, dégâts des sorts) sont importées pour cette version. */
+  @Column({ default: false })
+  communityDragonImported?: boolean;
+
   @CreateDateColumn()
   createdAt?: Date;
 }

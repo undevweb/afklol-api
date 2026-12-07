@@ -6,4 +6,5 @@ export interface VersionInterface {
   locales?: LocaleEnum[];
   itemLocales?: LocaleEnum[];
   statsImported?: boolean;
+  communityDragonImported?: boolean;
 }

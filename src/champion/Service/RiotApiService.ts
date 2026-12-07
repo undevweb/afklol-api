@@ -13,7 +13,14 @@ export interface RiotChampionData {
   enemytips: string[];
   info: { attack: number; defense: number; magic: number; difficulty: number };
   skins: { id: string; num: number; name: string; parentSkin?: number }[];
-  spells: { name: string; description: string; image: { full: string } }[];
+  spells: {
+    id: string;
+    name: string;
+    description: string;
+    tooltip: string;
+    maxrank: number;
+    image: { full: string };
+  }[];
   passive: { name: string; description: string; image: { full: string } };
   stats: Record<string, number>;
 }

@@ -1,14 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { attackDamagePerLevelFromCommunityDragon, communityDragonPatch } from '../Function/communityDragonMapper';
+import { communityDragonPatch } from '../Function/communityDragonMapper';
 
 const CHARACTER_URL = (patch: string, apiName: string) =>
   `https://raw.communitydragon.org/${patch}/game/data/characters/${apiName}/${apiName}.bin.json`;
 
-/** CommunityDragon (source communautaire, non officielle) : ce que Data Dragon n'a pas, comme l'attaque par niveau. */
+/** CommunityDragon (source communautaire non officielle) : attaque par niveau et dégâts des sorts. */
 @Injectable()
 export class CommunityDragonService {
-  /** L'attaque par niveau d'un champion (nom d'API en minuscules), d'abord au patch donné puis dans `latest`. */
-  async fetchAttackDamagePerLevel(version: string, apiName: string): Promise<number | null> {
+  /**
+   * Le fichier d'un champion (nom d'API), d'abord au patch donné puis dans `latest` ; `null` s'il n'existe dans aucun.
+   * Une erreur autre que « introuvable » lève.
+   */
+  async fetchCharacter(version: string, apiName: string): Promise<unknown> {
     const name = apiName.toLowerCase();
 
     for (const patch of [communityDragonPatch(version), 'latest']) {
@@ -22,7 +25,7 @@ export class CommunityDragonService {
         throw new Error(`Erreur CommunityDragon ${response.status} : ${patch}/${name}`);
       }
 
-      return attackDamagePerLevelFromCommunityDragon(await response.json(), name);
+      return response.json();
     }
 
     return null;
